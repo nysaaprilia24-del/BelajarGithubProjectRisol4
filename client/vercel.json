@@ -1,4 +1,4 @@
 {
-  "buildCommand": "mkdir -p public/assets && cp -r src/assets/* public/assets/",
+  "buildCommand": "mkdir -p public/src/assets && cp -R src/assets/. public/src/assets/",
   "outputDirectory": "public"
 }
