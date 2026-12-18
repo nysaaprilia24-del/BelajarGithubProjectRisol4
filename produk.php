@@ -2,10 +2,10 @@
 require_once "db_penjualan_risol.php";
 
 // Mengambil semua data produk
-$query = mysqli_query($conn, "SELECT * FROM produk");
+$query = mysqli_query($koneksi, "SELECT * FROM produk");
 
 if (!$query) {
-    die("Query gagal: " . mysqli_error($conn));
+    die("Query gagal: " . mysqli_error($koneksi));
 }
 ?>
 
