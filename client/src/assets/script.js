@@ -4,8 +4,15 @@
 // Backend PHP Native + MySQL API
 // =====================================================
 
+// =====================================================
+// KONFIGURASI API
+// =====================================================
+
 const API_BASE =
     "http://localhost/BelajarGithubProjectRisol4/server/index.php";
+
+const SERVER_BASE =
+    "http://localhost/BelajarGithubProjectRisol4/server/";
 
 const STORAGE = {
     cart: "risolku_cart",
@@ -13,12 +20,19 @@ const STORAGE = {
     trackingToken: "risolku_tracking_token"
 };
 
+// =====================================================
+// DATA GLOBAL
+// =====================================================
+
 let products = [];
 let cart = loadData(STORAGE.cart, []);
 let orders = [];
 let testimonials = loadData(STORAGE.testimonials, []);
+
 let adminLoggedIn = false;
 let notificationTimer = null;
+let customerNotificationTimer = null;
+
 
 // =====================================================
 // FUNGSI DASAR
@@ -29,15 +43,24 @@ function loadData(key, fallback) {
         const value = localStorage.getItem(key);
         return value ? JSON.parse(value) : fallback;
     } catch (error) {
-        console.error(error);
+        console.error("Gagal membaca localStorage:", error);
         return fallback;
     }
 }
 
+
 function saveLocalData() {
-    localStorage.setItem(STORAGE.cart, JSON.stringify(cart));
-    localStorage.setItem(STORAGE.testimonials, JSON.stringify(testimonials));
+    localStorage.setItem(
+        STORAGE.cart,
+        JSON.stringify(cart)
+    );
+
+    localStorage.setItem(
+        STORAGE.testimonials,
+        JSON.stringify(testimonials)
+    );
 }
+
 
 function rupiah(value) {
     return new Intl.NumberFormat("id-ID", {
@@ -46,6 +69,7 @@ function rupiah(value) {
         maximumFractionDigits: 0
     }).format(Number(value) || 0);
 }
+
 
 function escapeHTML(value) {
     return String(value ?? "").replace(/[&<>"']/g, char => ({
@@ -57,11 +81,52 @@ function escapeHTML(value) {
     })[char]);
 }
 
+
+// Mengubah nama file foto menjadi URL yang benar.
+function getFotoUrl(foto) {
+    if (!foto) return "";
+
+    const value = String(foto).trim();
+
+    if (/^https?:\/\//i.test(value)) {
+        return value;
+    }
+
+    // Foto produk disimpan di server/uploads/produk/
+    return SERVER_BASE + "uploads/produk/" +
+        value.replace(/^\/+/, "");
+}
+
+
+function ambilData(result) {
+    if (Array.isArray(result)) return result;
+
+    if (Array.isArray(result.data)) {
+        return result.data;
+    }
+
+    if (Array.isArray(result.produk)) {
+        return result.produk;
+    }
+
+    if (Array.isArray(result.pesanan)) {
+        return result.pesanan;
+    }
+
+    return [];
+}
+
+
 // =====================================================
 // KONEKSI API
 // =====================================================
 
-async function apiRequest(route, method = "GET", data = null, id = null) {
+async function apiRequest(
+    route,
+    method = "GET",
+    data = null,
+    id = null
+) {
     let url = `${API_BASE}?route=${encodeURIComponent(route)}`;
 
     if (id !== null) {
@@ -75,8 +140,14 @@ async function apiRequest(route, method = "GET", data = null, id = null) {
     };
 
     if (data !== null) {
-        options.headers["Content-Type"] = "application/json";
-        options.body = JSON.stringify(data);
+        if (data instanceof FormData) {
+            // Jangan mengatur Content-Type secara manual
+            // karena browser membuat multipart boundary.
+            options.body = data;
+        } else {
+            options.headers["Content-Type"] = "application/json";
+            options.body = JSON.stringify(data);
+        }
     }
 
     const response = await fetch(url, options);
@@ -86,7 +157,9 @@ async function apiRequest(route, method = "GET", data = null, id = null) {
     try {
         result = await response.json();
     } catch {
-        throw new Error("Respons API bukan JSON. Periksa kode PHP.");
+        throw new Error(
+            "Respons API bukan JSON. Periksa kode PHP dan URL API."
+        );
     }
 
     if (
@@ -104,12 +177,6 @@ async function apiRequest(route, method = "GET", data = null, id = null) {
     return result;
 }
 
-function ambilData(result) {
-    if (Array.isArray(result)) return result;
-    if (Array.isArray(result.data)) return result.data;
-    if (Array.isArray(result.produk)) return result.produk;
-    return [];
-}
 
 // =====================================================
 // NAVIGASI HALAMAN
@@ -120,6 +187,7 @@ document.querySelectorAll(".nav-link").forEach(button => {
         showPage(button.dataset.page);
     });
 });
+
 
 function showPage(pageId) {
     document.querySelectorAll(".page").forEach(page => {
@@ -138,6 +206,7 @@ function showPage(pageId) {
 
     if (pageId === "admin") {
         renderAdmin();
+
         if (adminLoggedIn) {
             loadAdminOrders();
             loadAdminNotifications();
@@ -154,6 +223,7 @@ function showPage(pageId) {
     });
 }
 
+
 // =====================================================
 // PRODUK DARI DATABASE
 // =====================================================
@@ -169,26 +239,45 @@ function normalisasiProduk(item) {
     };
 }
 
+
 async function loadProducts() {
     try {
         const result = await apiRequest("produk");
 
         products = ambilData(result).map(normalisasiProduk);
 
+        // Hapus produk yang sudah tidak ada di database.
         cart = cart.filter(item =>
             products.some(product =>
                 product.id === Number(item.productId)
             )
         );
 
+        // Sesuaikan nama, harga, dan jumlah keranjang.
+        cart = cart.map(item => {
+            const product = products.find(entry =>
+                entry.id === Number(item.productId)
+            );
+
+            return {
+                ...item,
+                name: product.name,
+                price: product.price,
+                quantity: Math.min(
+                    Number(item.quantity) || 1,
+                    product.stock
+                )
+            };
+        }).filter(item => item.quantity > 0);
+
         saveLocalData();
 
         renderProductsOnPage();
         renderCart();
-        renderProductStocks();
 
         if (adminLoggedIn) {
             renderAdminProducts();
+            renderAdmin();
         }
 
     } catch (error) {
@@ -201,97 +290,111 @@ async function loadProducts() {
     }
 }
 
+
+// =====================================================
+// MENAMPILKAN PRODUK DI HALAMAN PELANGGAN
+// =====================================================
+
 function renderProductsOnPage() {
-    document.querySelectorAll(".produk-card").forEach(card => {
-        const button = card.querySelector(".tombol-pesan");
+    const productList = document.getElementById("productList");
 
-        if (!button) return;
+    if (!productList) {
+        console.error("Elemen productList tidak ditemukan di HTML.");
+        return;
+    }
 
-        const match = button.getAttribute("onclick")
-            ?.match(/pesanProduk\('([^']+)'/);
+    if (!products.length) {
+        productList.innerHTML = `
+            <p class="muted">Belum ada produk tersedia.</p>
+        `;
+        return;
+    }
 
-        if (!match) return;
+    productList.innerHTML = products.map(product => `
+        <article class="produk-card">
 
-        const product = products.find(item =>
-            item.name === match[1]
-        );
+            <div class="produk-foto">
 
-        if (!product) return;
+                ${
+                    product.image
+                    ? `
+                        <img
+                            src="${escapeHTML(getFotoUrl(product.image))}"
+                            alt="${escapeHTML(product.name)}"
+                        >
+                    `
+                    : `
+                        <div class="product-icon">🥟</div>
+                    `
+                }
 
-        const title = card.querySelector("h3");
-        const price = card.querySelector(".harga");
-        const description = card.querySelector(".deskripsi");
+                <span class="label-stok">
+                    ${product.stock > 0 ? "Tersedia" : "Stok Habis"}
+                </span>
 
-        if (title) title.textContent = product.name;
+            </div>
 
-        if (price) {
-            price.innerHTML =
-                `${rupiah(product.price)} <small>/ pcs</small>`;
-        }
+            <div class="produk-info">
 
-        if (description && product.description) {
-            description.textContent = product.description;
-        }
+                <h3>${escapeHTML(product.name)}</h3>
 
-        button.setAttribute(
-            "onclick",
-            `pesanProduk('${product.name.replace(/'/g, "\\'")}', ${product.price})`
-        );
+                <p class="deskripsi">
+                    ${escapeHTML(
+                        product.description || "Produk RisolKu."
+                    )}
+                </p>
+
+                <p class="harga">
+                    ${rupiah(product.price)}
+                    <small>/ pcs</small>
+                </p>
+
+                <p class="stok">
+                    Stok: ${product.stock}
+                </p>
+
+                <button
+                    type="button"
+                    class="tombol-pesan"
+                    data-product-id="${product.id}"
+                    ${product.stock <= 0 ? "disabled" : ""}
+                >
+                    ${product.stock <= 0 ? "Stok Habis" : "Pesan Sekarang"}
+                </button>
+
+            </div>
+
+        </article>
+    `).join("");
+
+    // Event tombol pesan produk.
+    productList.querySelectorAll(".tombol-pesan").forEach(button => {
+        button.addEventListener("click", () => {
+            const productId = Number(button.dataset.productId);
+            pesanProduk(productId);
+        });
     });
 }
 
-function renderProductStocks() {
-    const stockTargets = {
-        "Risol Mayo": "stok-mayo",
-        "Risol Choco Cruncy": "stok-sayur",
-        "Risol Matcha": "stok-matcha"
-    };
-
-    products.forEach(product => {
-        const target = document.getElementById(
-            stockTargets[product.name]
-        );
-
-        if (target) {
-            target.textContent = product.stock;
-        }
-    });
-
-    document.querySelectorAll(".produk-card").forEach(card => {
-        const button = card.querySelector(".tombol-pesan");
-
-        if (!button) return;
-
-        const match = button.getAttribute("onclick")
-            ?.match(/pesanProduk\('([^']+)'/);
-
-        const product = match
-            ? products.find(item => item.name === match[1])
-            : null;
-
-        if (product) {
-            button.disabled = product.stock <= 0;
-
-            button.textContent = product.stock <= 0
-                ? "Stok Habis"
-                : "Pesan Sekarang";
-        }
-    });
-}
 
 // =====================================================
 // KERANJANG
 // =====================================================
 
-window.pesanProduk = function (name) {
-    const product = products.find(item => item.name === name);
+window.pesanProduk = function (productId) {
+    const product = products.find(item =>
+        item.id === Number(productId) ||
+        item.name === productId
+    );
 
     if (!product) {
-        return alert("Produk tidak ditemukan.");
+        alert("Produk tidak ditemukan.");
+        return;
     }
 
     if (product.stock <= 0) {
-        return alert("Stok produk sedang habis.");
+        alert("Stok produk sedang habis.");
+        return;
     }
 
     const existing = cart.find(item =>
@@ -299,7 +402,8 @@ window.pesanProduk = function (name) {
     );
 
     if (existing && existing.quantity >= product.stock) {
-        return alert("Jumlah pesanan sudah mencapai batas stok.");
+        alert("Jumlah pesanan sudah mencapai batas stok.");
+        return;
     }
 
     if (existing) {
@@ -319,6 +423,7 @@ window.pesanProduk = function (name) {
     alert(`${product.name} berhasil ditambahkan ke keranjang.`);
 };
 
+
 function renderCart() {
     const cartItems = document.getElementById("cartItems");
     const cartCount = document.getElementById("cartCount");
@@ -327,15 +432,22 @@ function renderCart() {
     if (!cartItems) return;
 
     const count = cart.reduce(
-        (sum, item) => sum + item.quantity, 0
+        (sum, item) => sum + Number(item.quantity),
+        0
     );
 
     const total = cart.reduce(
-        (sum, item) => sum + item.price * item.quantity, 0
+        (sum, item) => sum + item.price * item.quantity,
+        0
     );
 
-    if (cartCount) cartCount.textContent = count;
-    if (cartTotal) cartTotal.textContent = rupiah(total);
+    if (cartCount) {
+        cartCount.textContent = count;
+    }
+
+    if (cartTotal) {
+        cartTotal.textContent = rupiah(total);
+    }
 
     if (!cart.length) {
         cartItems.innerHTML =
@@ -345,29 +457,44 @@ function renderCart() {
 
     cartItems.innerHTML = cart.map(item => `
         <div class="cart-item">
+
             <div>
                 <strong>${escapeHTML(item.name)}</strong>
                 <p>${item.quantity} × ${rupiah(item.price)}</p>
             </div>
 
             <div class="cart-item-actions">
-                <button type="button"
-                    onclick="ubahJumlahKeranjang(${item.productId}, -1)">−</button>
+
+                <button
+                    type="button"
+                    onclick="ubahJumlahKeranjang(${item.productId}, -1)"
+                >
+                    −
+                </button>
 
                 <span>${item.quantity}</span>
 
-                <button type="button"
-                    onclick="ubahJumlahKeranjang(${item.productId}, 1)">+</button>
+                <button
+                    type="button"
+                    onclick="ubahJumlahKeranjang(${item.productId}, 1)"
+                >
+                    +
+                </button>
 
-                <button type="button"
+                <button
+                    type="button"
                     class="remove-item"
-                    onclick="hapusDariKeranjang(${item.productId})">
+                    onclick="hapusDariKeranjang(${item.productId})"
+                >
                     Hapus
                 </button>
+
             </div>
+
         </div>
     `).join("");
 }
+
 
 window.ubahJumlahKeranjang = function (productId, change) {
     const item = cart.find(entry =>
@@ -386,9 +513,11 @@ window.ubahJumlahKeranjang = function (productId, change) {
         cart = cart.filter(entry =>
             Number(entry.productId) !== Number(productId)
         );
+
     } else if (nextQuantity > product.stock) {
         alert("Jumlah melebihi stok yang tersedia.");
         return;
+
     } else {
         item.quantity = nextQuantity;
     }
@@ -396,6 +525,7 @@ window.ubahJumlahKeranjang = function (productId, change) {
     saveLocalData();
     renderCart();
 };
+
 
 window.hapusDariKeranjang = function (productId) {
     cart = cart.filter(item =>
@@ -406,6 +536,8 @@ window.hapusDariKeranjang = function (productId) {
     renderCart();
 };
 
+
+// Tombol kosongkan keranjang.
 document.getElementById("clearCart")?.addEventListener("click", () => {
     if (!cart.length) return;
 
@@ -416,10 +548,38 @@ document.getElementById("clearCart")?.addEventListener("click", () => {
     }
 });
 
+
+// Tombol lihat keranjang.
 document.getElementById("showCart")?.addEventListener("click", () => {
     document.getElementById("checkout")
         ?.scrollIntoView({ behavior: "smooth" });
 });
+
+
+// Tombol lanjut ke checkout.
+document.getElementById("checkoutButton")?.addEventListener("click", () => {
+    if (!cart.length) {
+        alert("Keranjang masih kosong.");
+        return;
+    }
+
+    const cartPanel = document.getElementById("cartPanel");
+    const orderForm = document.getElementById("orderForm");
+
+    if (cartPanel) cartPanel.hidden = true;
+    if (orderForm) orderForm.hidden = false;
+});
+
+
+// Tombol kembali ke keranjang.
+document.getElementById("backToCart")?.addEventListener("click", () => {
+    const orderForm = document.getElementById("orderForm");
+    const cartPanel = document.getElementById("cartPanel");
+
+    if (orderForm) orderForm.hidden = true;
+    if (cartPanel) cartPanel.hidden = false;
+});
+
 
 // =====================================================
 // METODE PENERIMAAN PESANAN
@@ -431,18 +591,31 @@ const pickupGroup = document.getElementById("pickupGroup");
 const addressInput = document.getElementById("address");
 const pickupInput = document.getElementById("pickupTime");
 
+
 function updateReceivingMethod() {
     const isDelivery = methodSelect?.value === "delivery";
 
-    if (addressGroup) addressGroup.hidden = !isDelivery;
-    if (pickupGroup) pickupGroup.hidden = isDelivery;
+    if (addressGroup) {
+        addressGroup.hidden = !isDelivery;
+    }
 
-    if (addressInput) addressInput.required = isDelivery;
-    if (pickupInput) pickupInput.required = !isDelivery;
+    if (pickupGroup) {
+        pickupGroup.hidden = isDelivery;
+    }
+
+    if (addressInput) {
+        addressInput.required = isDelivery;
+    }
+
+    if (pickupInput) {
+        pickupInput.required = !isDelivery;
+    }
 }
+
 
 methodSelect?.addEventListener("change", updateReceivingMethod);
 updateReceivingMethod();
+
 
 // =====================================================
 // CHECKOUT - SIMPAN PESANAN KE DATABASE
@@ -483,22 +656,32 @@ document.getElementById("orderForm")?.addEventListener(
             formData.get("notes") || ""
         ).trim();
 
-        if (method === "pickup" &&
-            (!waktuAmbil || new Date(waktuAmbil) <= new Date())) {
+        if (!nama || !noHp) {
+            alert("Nama dan nomor HP wajib diisi.");
+            return;
+        }
+
+        if (
+            method === "pickup" &&
+            (!waktuAmbil || new Date(waktuAmbil) <= new Date())
+        ) {
             alert("Pilih waktu pengambilan yang masih akan datang.");
             return;
         }
 
+        if (method === "delivery" && !alamat) {
+            alert("Alamat pengantaran wajib diisi.");
+            return;
+        }
+
+        // Periksa stok sebelum checkout.
         for (const item of cart) {
-            const product = products.find(product =>
-                product.id === Number(item.productId)
+            const product = products.find(entry =>
+                entry.id === Number(item.productId)
             );
 
             if (!product || item.quantity > product.stock) {
-                alert(
-                    `Stok ${item.name} tidak mencukupi.`
-                );
-
+                alert(`Stok ${item.name} tidak mencukupi.`);
                 await loadProducts();
                 return;
             }
@@ -531,7 +714,9 @@ document.getElementById("orderForm")?.addEventListener(
         );
 
         try {
-            if (submitButton) submitButton.disabled = true;
+            if (submitButton) {
+                submitButton.disabled = true;
+            }
 
             const result = await apiRequest(
                 "pesanan",
@@ -540,9 +725,9 @@ document.getElementById("orderForm")?.addEventListener(
             );
 
             const data = result.data || result;
-
             const token = data.token_tracking;
 
+            // Simpan token untuk mengambil notifikasi pelanggan.
             if (token && token.length === 64) {
                 localStorage.setItem(
                     STORAGE.trackingToken,
@@ -550,14 +735,14 @@ document.getElementById("orderForm")?.addEventListener(
                 );
             }
 
-            const orderId = data.id_pesanan;
+            const orderId = data.id_pesanan ?? data.id;
+            const totalHarga = data.total_harga ?? 0;
 
             cart = [];
             saveLocalData();
 
             form.reset();
             updateReceivingMethod();
-
             renderCart();
 
             await loadProducts();
@@ -565,23 +750,26 @@ document.getElementById("orderForm")?.addEventListener(
             alert(
                 "Pesanan berhasil dibuat!\n" +
                 "Nomor pesanan: #" + orderId + "\n" +
-                "Total: " + rupiah(data.total_harga) +
+                "Total: " + rupiah(totalHarga) +
                 "\n\nTerima kasih telah memesan di RisolKu."
             );
 
-            document.getElementById("checkout")
-                ?.scrollIntoView({ behavior: "smooth" });
+            loadCustomerNotifications();
 
         } catch (error) {
             alert(
-                "Pesanan gagal dibuat.\n" + error.message
+                "Pesanan gagal dibuat.\n" +
+                error.message
             );
 
         } finally {
-            if (submitButton) submitButton.disabled = false;
+            if (submitButton) {
+                submitButton.disabled = false;
+            }
         }
     }
 );
+
 
 // =====================================================
 // NOTIFIKASI PELANGGAN
@@ -618,6 +806,7 @@ function buatPanelNotifikasiPelanggan() {
         <h3 style="margin-bottom:10px;">
             Notifikasi Pesanan
         </h3>
+
         <div id="customerNotificationList">
             Belum ada notifikasi.
         </div>
@@ -626,10 +815,13 @@ function buatPanelNotifikasiPelanggan() {
     document.body.appendChild(box);
 }
 
+
 async function loadCustomerNotifications() {
     const token = localStorage.getItem(STORAGE.trackingToken);
 
-    if (!token || token.length !== 64) return;
+    if (!token || token.length !== 64) {
+        return;
+    }
 
     try {
         const url =
@@ -643,7 +835,9 @@ async function loadCustomerNotifications() {
         const result = await response.json();
 
         if (!response.ok || result.status === false) {
-            throw new Error(result.message || "Gagal mengambil notifikasi.");
+            throw new Error(
+                result.message || "Gagal mengambil notifikasi."
+            );
         }
 
         buatPanelNotifikasiPelanggan();
@@ -656,9 +850,13 @@ async function loadCustomerNotifications() {
             "customerNotificationList"
         );
 
-        const notifications = result.data || [];
+        const notifications = ambilData(result);
 
-        if (!notifications.length) return;
+        if (!notifications.length) {
+            list.innerHTML = "Belum ada notifikasi.";
+            box.style.display = "none";
+            return;
+        }
 
         box.style.display = "block";
 
@@ -673,19 +871,15 @@ async function loadCustomerNotifications() {
                     ${escapeHTML(item.pesan)}
                 </p>
 
-                <small>
-                    ${escapeHTML(item.created_at)}
-                </small>
+                <small>${escapeHTML(item.created_at)}</small>
             </div>
         `).join("");
 
     } catch (error) {
-        console.error(
-            "Notifikasi pelanggan:",
-            error
-        );
+        console.error("Notifikasi pelanggan:", error);
     }
 }
+
 
 // =====================================================
 // LOGIN ADMIN
@@ -704,9 +898,7 @@ document.getElementById("loginForm")?.addEventListener(
             "adminPassword"
         )?.value || "";
 
-        const message = document.getElementById(
-            "loginMessage"
-        );
+        const message = document.getElementById("loginMessage");
 
         const button = event.currentTarget.querySelector(
             'button[type="submit"]'
@@ -722,7 +914,11 @@ document.getElementById("loginForm")?.addEventListener(
 
             adminLoggedIn = true;
 
-            if (message) message.textContent = "";
+            if (message) {
+                message.textContent = "";
+            }
+
+            document.getElementById("adminPassword").value = "";
 
             renderAdmin();
 
@@ -737,7 +933,11 @@ document.getElementById("loginForm")?.addEventListener(
 
             if (message) {
                 message.textContent = error.message;
+            } else {
+                alert(error.message);
             }
+
+            renderAdmin();
 
         } finally {
             if (button) button.disabled = false;
@@ -745,21 +945,16 @@ document.getElementById("loginForm")?.addEventListener(
     }
 );
 
+
 // =====================================================
 // CEK LOGIN ADMIN
 // =====================================================
 
 async function cekLoginAdmin() {
     try {
-        const result = await apiRequest("cek-login");
+        await apiRequest("cek-login");
 
-        const data = result.data || result;
-
-        adminLoggedIn = Boolean(
-            data.logged_in === true ||
-            data.admin ||
-            result.logged_in === true
-        );
+        adminLoggedIn = true;
 
     } catch (error) {
         adminLoggedIn = false;
@@ -770,9 +965,11 @@ async function cekLoginAdmin() {
     if (adminLoggedIn) {
         await loadAdminOrders();
         await loadAdminNotifications();
+
         mulaiPollingAdmin();
     }
 }
+
 
 // =====================================================
 // LOGOUT ADMIN
@@ -783,22 +980,27 @@ document.getElementById("logoutButton")?.addEventListener(
     async () => {
         try {
             await apiRequest("logout", "POST");
+
         } catch (error) {
-            console.error(error);
+            console.error("Logout:", error);
         }
 
         adminLoggedIn = false;
+        orders = [];
 
         if (notificationTimer) {
             clearInterval(notificationTimer);
             notificationTimer = null;
         }
 
+        document.getElementById("adminNotificationBox")?.remove();
+
         renderAdmin();
 
         alert("Berhasil keluar dari dashboard admin.");
     }
 );
+
 
 // =====================================================
 // DASHBOARD ADMIN
@@ -839,6 +1041,7 @@ function renderAdmin() {
     renderAdminTestimonials();
 }
 
+
 // =====================================================
 // PRODUK ADMIN
 // =====================================================
@@ -856,36 +1059,69 @@ function renderAdminProducts() {
 
     tbody.innerHTML = products.map(product => `
         <tr>
-            <td>${escapeHTML(product.name)}</td>
-            <td>${rupiah(product.price)}</td>
-            <td>${product.stock}</td>
+
             <td>
+                ${
+                    product.image
+                    ? `
+                        <img
+                            src="${escapeHTML(getFotoUrl(product.image))}"
+                            alt="${escapeHTML(product.name)}"
+                            style="
+                                width:55px;
+                                height:55px;
+                                object-fit:cover;
+                                border-radius:8px;
+                            "
+                        >
+                    `
+                    : "-"
+                }
+
+                <br>
+
+                ${escapeHTML(product.name)}
+            </td>
+
+            <td>${rupiah(product.price)}</td>
+
+            <td>${product.stock}</td>
+
+            <td>
+
                 <button
                     type="button"
                     class="table-button"
-                    onclick="editProduct(${product.id})">
+                    onclick="editProduct(${product.id})"
+                >
                     Edit
                 </button>
 
                 <button
                     type="button"
                     class="table-button danger"
-                    onclick="deleteProduct(${product.id})">
+                    onclick="deleteProduct(${product.id})"
+                >
                     Hapus
                 </button>
+
             </td>
+
         </tr>
     `).join("");
 }
 
+
 // =====================================================
-// TAMBAH PRODUK
+// TAMBAH PRODUK DENGAN FOTO
 // =====================================================
 
 document.getElementById("productForm")?.addEventListener(
     "submit",
     async event => {
         event.preventDefault();
+
+        const form = event.currentTarget;
 
         const name = document.getElementById(
             "newProductName"
@@ -899,6 +1135,9 @@ document.getElementById("productForm")?.addEventListener(
             document.getElementById("newProductStock")?.value
         );
 
+        const photoInput = document.getElementById("newProductPhoto");
+        const photo = photoInput?.files?.[0] || null;
+
         if (
             !name ||
             !Number.isFinite(price) ||
@@ -906,20 +1145,49 @@ document.getElementById("productForm")?.addEventListener(
             !Number.isInteger(stock) ||
             stock < 0
         ) {
-            alert("Periksa kembali data produk.");
+            alert("Periksa kembali nama, harga, dan stok produk.");
             return;
         }
 
-        try {
-            await apiRequest("produk", "POST", {
-                nama_produk: name,
-                harga: price,
-                stok: stock,
-                foto: "",
-                deskripsi: "Produk RisolKu."
-            });
+        if (photo) {
+            const allowedTypes = [
+                "image/jpeg",
+                "image/png",
+                "image/webp"
+            ];
 
-            event.currentTarget.reset();
+            if (!allowedTypes.includes(photo.type)) {
+                alert("Foto harus berformat JPG, PNG, atau WEBP.");
+                return;
+            }
+
+            if (photo.size > 2 * 1024 * 1024) {
+                alert("Ukuran foto maksimal 2 MB.");
+                return;
+            }
+        }
+
+        const payload = new FormData();
+
+        payload.append("nama_produk", name);
+        payload.append("harga", price);
+        payload.append("stok", stock);
+        payload.append("deskripsi", "Produk RisolKu.");
+
+        if (photo) {
+            payload.append("foto", photo);
+        }
+
+        const submitButton = form.querySelector(
+            'button[type="submit"]'
+        );
+
+        try {
+            if (submitButton) submitButton.disabled = true;
+
+            await apiRequest("produk", "POST", payload);
+
+            form.reset();
 
             await loadProducts();
 
@@ -928,13 +1196,20 @@ document.getElementById("productForm")?.addEventListener(
             alert("Produk berhasil ditambahkan.");
 
         } catch (error) {
-            alert("Gagal menambahkan produk: " + error.message);
+            alert(
+                "Gagal menambahkan produk:\n" +
+                error.message
+            );
+
+        } finally {
+            if (submitButton) submitButton.disabled = false;
         }
     }
 );
 
+
 // =====================================================
-// EDIT PRODUK
+// EDIT PRODUK DENGAN FOTO OPSIONAL
 // =====================================================
 
 window.editProduct = async function (id) {
@@ -967,14 +1242,62 @@ window.editProduct = async function (id) {
         return;
     }
 
+    const replacePhoto = confirm(
+        "Apakah kamu ingin mengganti foto produk?\n\n" +
+        "Pilih OK untuk memilih foto baru.\n" +
+        "Pilih Cancel untuk mempertahankan foto lama."
+    );
+
+    let photo = null;
+
+    if (replacePhoto) {
+        const input = document.createElement("input");
+
+        input.type = "file";
+        input.accept = "image/jpeg,image/png,image/webp";
+
+        photo = await new Promise(resolve => {
+            input.addEventListener("change", () => {
+                resolve(input.files?.[0] || null);
+            });
+
+            input.click();
+        });
+
+        if (!photo) {
+            alert("Foto tidak dipilih. Edit produk dibatalkan.");
+            return;
+        }
+
+        if (
+            !["image/jpeg", "image/png", "image/webp"]
+                .includes(photo.type)
+        ) {
+            alert("Foto harus berformat JPG, PNG, atau WEBP.");
+            return;
+        }
+
+        if (photo.size > 2 * 1024 * 1024) {
+            alert("Ukuran foto maksimal 2 MB.");
+            return;
+        }
+    }
+
+    const payload = new FormData();
+
+    // POST + _method=PUT agar PHP menerima $_FILES.
+    payload.append("_method", "PUT");
+    payload.append("nama_produk", name.trim());
+    payload.append("harga", parsedPrice);
+    payload.append("stok", parsedStock);
+    payload.append("deskripsi", product.description || "");
+
+    if (photo) {
+        payload.append("foto", photo);
+    }
+
     try {
-        await apiRequest("produk", "PUT", {
-            nama_produk: name.trim(),
-            harga: parsedPrice,
-            stok: parsedStock,
-            foto: product.image,
-            deskripsi: product.description
-        }, id);
+        await apiRequest("produk", "POST", payload, id);
 
         await loadProducts();
 
@@ -984,9 +1307,13 @@ window.editProduct = async function (id) {
         alert("Produk berhasil diperbarui.");
 
     } catch (error) {
-        alert("Gagal memperbarui produk: " + error.message);
+        alert(
+            "Gagal memperbarui produk:\n" +
+            error.message
+        );
     }
 };
+
 
 // =====================================================
 // HAPUS PRODUK
@@ -1020,9 +1347,13 @@ window.deleteProduct = async function (id) {
         alert("Produk berhasil dihapus.");
 
     } catch (error) {
-        alert("Gagal menghapus produk: " + error.message);
+        alert(
+            "Gagal menghapus produk:\n" +
+            error.message
+        );
     }
 };
+
 
 // =====================================================
 // PESANAN ADMIN DARI DATABASE
@@ -1047,20 +1378,42 @@ function normalisasiPesanan(item) {
 
     return {
         id: Number(item.id_pesanan ?? item.id),
-        customerName: item.nama ?? item.nama_pelanggan ?? item.customerName ?? "",
+
+        customerName:
+            item.nama ??
+            item.nama_pelanggan ??
+            item.customerName ??
+            "",
+
         phone: item.no_hp ?? item.phone ?? "",
-        method,
+
+        method: method,
+
         address: item.alamat ?? "",
+
         pickupTime: item.waktu_ambil ?? "",
+
         notes: item.catatan ?? "",
+
         total: Number(item.total_harga ?? item.total ?? 0),
+
         status: statusMap[item.status] || item.status,
+
         items: detail.map(detailItem => ({
-            name: detailItem.nama_produk ?? detailItem.name ?? "",
-            quantity: Number(detailItem.jumlah ?? detailItem.quantity ?? 0)
+            name:
+                detailItem.nama_produk ??
+                detailItem.name ??
+                "",
+
+            quantity: Number(
+                detailItem.jumlah ??
+                detailItem.quantity ??
+                0
+            )
         }))
     };
 }
+
 
 async function loadAdminOrders() {
     if (!adminLoggedIn) return;
@@ -1071,11 +1424,17 @@ async function loadAdminOrders() {
         orders = ambilData(result).map(normalisasiPesanan);
 
         renderAdmin();
+        renderTestimonials();
 
     } catch (error) {
         console.error("Gagal memuat pesanan admin:", error);
     }
 }
+
+
+// =====================================================
+// MENAMPILKAN PESANAN DI ADMIN
+// =====================================================
 
 function renderAdminOrders() {
     const tbody = document.getElementById("adminOrderList");
@@ -1113,6 +1472,7 @@ function renderAdminOrders() {
 
         return `
             <tr>
+
                 <td>
                     ${escapeHTML(order.customerName)}
                     <br>
@@ -1134,21 +1494,24 @@ function renderAdminOrders() {
                 <td>
                     <select
                         aria-label="Status pesanan ${order.id}"
-                        onchange="ubahStatusPesanan(${order.id}, this.value)">
-
+                        onchange="ubahStatusPesanan(${order.id}, this.value)"
+                    >
                         ${statusOptions.map(option => `
                             <option
                                 value="${option.value}"
-                                ${currentStatus === option.value ? "selected" : ""}>
+                                ${currentStatus === option.value ? "selected" : ""}
+                            >
                                 ${option.label}
                             </option>
                         `).join("")}
                     </select>
                 </td>
+
             </tr>
         `;
     }).join("");
 }
+
 
 // =====================================================
 // UBAH STATUS PESANAN MELALUI API
@@ -1168,7 +1531,7 @@ window.ubahStatusPesanan = async function (id, status) {
         await apiRequest(
             "pesanan-status",
             "PUT",
-            { status: status },
+            { status },
             id
         );
 
@@ -1178,11 +1541,15 @@ window.ubahStatusPesanan = async function (id, status) {
         alert("Status pesanan berhasil diperbarui.");
 
     } catch (error) {
-        alert("Gagal mengubah status pesanan: " + error.message);
+        alert(
+            "Gagal mengubah status pesanan:\n" +
+            error.message
+        );
 
         await loadAdminOrders();
     }
 };
+
 
 // =====================================================
 // NOTIFIKASI ADMIN
@@ -1227,6 +1594,7 @@ function buatPanelNotifikasiAdmin() {
     document.body.appendChild(box);
 }
 
+
 async function loadAdminNotifications() {
     if (!adminLoggedIn) return;
 
@@ -1239,7 +1607,7 @@ async function loadAdminNotifications() {
             "adminNotificationList"
         );
 
-        const notifications = result.data || [];
+        const notifications = ambilData(result);
 
         if (!notifications.length) {
             list.innerHTML = "Belum ada notifikasi.";
@@ -1257,9 +1625,7 @@ async function loadAdminNotifications() {
                     ${escapeHTML(item.pesan)}
                 </p>
 
-                <small>
-                    ${escapeHTML(item.created_at)}
-                </small>
+                <small>${escapeHTML(item.created_at)}</small>
             </div>
         `).join("");
 
@@ -1267,6 +1633,7 @@ async function loadAdminNotifications() {
         console.error("Notifikasi admin:", error);
     }
 }
+
 
 // =====================================================
 // POLLING NOTIFIKASI DAN PESANAN
@@ -1286,16 +1653,23 @@ function mulaiPollingAdmin() {
     }, 15000);
 }
 
+
 function mulaiPollingPelanggan() {
     loadCustomerNotifications();
 
-    setInterval(() => {
+    if (customerNotificationTimer) {
+        clearInterval(customerNotificationTimer);
+    }
+
+    customerNotificationTimer = setInterval(() => {
         loadCustomerNotifications();
     }, 15000);
 }
 
+
 // =====================================================
 // TESTIMONI
+// Catatan: testimoni masih menggunakan localStorage.
 // =====================================================
 
 function renderTestimonials() {
@@ -1312,15 +1686,22 @@ function renderTestimonials() {
         } else {
             list.innerHTML = testimonials.map(item => `
                 <article class="testimonial-card">
-                    <div class="testimonial-stars">★★★★★</div>
+
+                    <div class="testimonial-stars">
+                        ★★★★★
+                    </div>
 
                     <p>"${escapeHTML(item.text)}"</p>
 
-                    <strong>${escapeHTML(item.customerName)}</strong>
+                    <strong>
+                        ${escapeHTML(item.customerName)}
+                    </strong>
 
                     <small>
-                        ${new Date(item.createdAt).toLocaleDateString("id-ID")}
+                        ${new Date(item.createdAt)
+                            .toLocaleDateString("id-ID")}
                     </small>
+
                 </article>
             `).join("");
         }
@@ -1350,6 +1731,46 @@ function renderTestimonials() {
     }
 }
 
+
+// =====================================================
+// TESTIMONI DI DASHBOARD ADMIN
+// =====================================================
+
+function renderAdminTestimonials() {
+    const list = document.getElementById(
+        "adminTestimonialList"
+    );
+
+    if (!list) return;
+
+    if (!testimonials.length) {
+        list.innerHTML = "Belum ada testimoni.";
+        return;
+    }
+
+    list.innerHTML = testimonials.map(item => `
+        <div class="testimonial-card">
+
+            <strong>
+                ${escapeHTML(item.customerName)}
+            </strong>
+
+            <p>${escapeHTML(item.text)}</p>
+
+            <small>
+                ${new Date(item.createdAt)
+                    .toLocaleDateString("id-ID")}
+            </small>
+
+        </div>
+    `).join("");
+}
+
+
+// =====================================================
+// FORM KIRIM TESTIMONI
+// =====================================================
+
 document.getElementById("testimonialForm")?.addEventListener(
     "submit",
     event => {
@@ -1373,13 +1794,16 @@ document.getElementById("testimonialForm")?.addEventListener(
             return;
         }
 
-        if (!text) return;
+        if (!text) {
+            alert("Testimoni tidak boleh kosong.");
+            return;
+        }
 
         testimonials.unshift({
             id: Date.now(),
-            orderId,
+            orderId: orderId,
             customerName: order.customerName,
-            text,
+            text: text,
             createdAt: new Date().toISOString()
         });
 
@@ -1388,10 +1812,12 @@ document.getElementById("testimonialForm")?.addEventListener(
         event.currentTarget.reset();
 
         renderTestimonials();
+        renderAdmin();
 
         alert("Terima kasih! Testimoni berhasil dikirim.");
     }
 );
+
 
 // =====================================================
 // INISIALISASI WEBSITE
@@ -1408,4 +1834,6 @@ async function initRisolKu() {
     mulaiPollingPelanggan();
 }
 
+
+// Jalankan website.
 initRisolKu();

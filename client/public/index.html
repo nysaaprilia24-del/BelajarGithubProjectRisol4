@@ -222,10 +222,16 @@
                 <form id="productForm" class="product-form">
                     <input id="newProductName" required
                         placeholder="Nama produk">
+
                     <input id="newProductPrice" type="number"
                         min="1" required placeholder="Harga (Rp)">
+
                     <input id="newProductStock" type="number"
                         min="0" required placeholder="Stok">
+
+                    <input id="newProductPhoto" type="file"
+                        accept="image/jpeg,image/png,image/webp">
+
                     <button class="primary-button" type="submit">
                         Tambah Produk
                     </button>
