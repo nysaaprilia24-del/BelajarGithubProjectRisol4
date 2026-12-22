@@ -93,8 +93,7 @@ function getFotoUrl(foto) {
     }
 
     // Foto produk disimpan di server/uploads/produk/
-    return SERVER_BASE + "uploads/produk/" +
-        value.replace(/^\/+/, "");
+    return "http://localhost/BelajarGithubProjectRisol4/client/src/assets/" + value.replace(/^\/+/, "");
 }
 
 

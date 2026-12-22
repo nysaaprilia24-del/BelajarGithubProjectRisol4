@@ -1,4 +1,3 @@
-
 <?php
 
 require_once __DIR__ . '/../config/koneksi.php';
@@ -279,7 +278,7 @@ class PesananController
 
                 $detail = $conn->prepare(
                     "SELECT
-                        d.id_detal,
+                        d.id_detail,
                         d.id_produk,
                         pr.nama_produk,
                         d.jumlah,
