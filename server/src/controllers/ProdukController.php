@@ -19,15 +19,55 @@ class ProdukController
                 "message" => "Data produk berhasil diambil",
                 "data" => $produk
             ]);
-
         } catch (PDOException $e) {
             http_response_code(500);
-
             echo json_encode([
                 "status" => false,
-                "message" => "Gagal mengambil data produk"
+                "message" => $e->getMessage()
             ]);
         }
+    }
+
+    // UPLOAD FOTO PRODUK
+    private function uploadFoto()
+    {
+        if (!isset($_FILES['foto']) || $_FILES['foto']['error'] === UPLOAD_ERR_NO_FILE) {
+            return null;
+        }
+
+        if ($_FILES['foto']['error'] !== UPLOAD_ERR_OK) {
+            throw new Exception("Upload foto gagal.");
+        }
+
+        if ($_FILES['foto']['size'] > 2 * 1024 * 1024) {
+            throw new Exception("Ukuran foto maksimal 2 MB.");
+        }
+
+        $mime = mime_content_type($_FILES['foto']['tmp_name']);
+
+        $allowed = [
+            'image/jpeg' => 'jpg',
+            'image/png' => 'png',
+            'image/webp' => 'webp'
+        ];
+
+        if (!isset($allowed[$mime])) {
+            throw new Exception("Format foto harus JPG, PNG, atau WEBP.");
+        }
+
+        $folder = __DIR__ . '/../../uploads/produk/';
+
+        if (!is_dir($folder)) {
+            mkdir($folder, 0775, true);
+        }
+
+        $namaFile = bin2hex(random_bytes(16)) . '.' . $allowed[$mime];
+
+        if (!move_uploaded_file($_FILES['foto']['tmp_name'], $folder . $namaFile)) {
+            throw new Exception("Foto gagal disimpan.");
+        }
+
+        return $namaFile;
     }
 
     // CREATE: Menambahkan produk
@@ -35,52 +75,43 @@ class ProdukController
     {
         global $conn;
 
-        $data = json_decode(file_get_contents("php://input"), true);
-
-        if (
-            !is_array($data) ||
-            empty($data['nama_produk']) ||
-            !isset($data['harga']) ||
-            !isset($data['stok'])
-        ) {
-            http_response_code(400);
-
-            echo json_encode([
-                "status" => false,
-                "message" => "Nama produk, harga, dan stok wajib diisi"
-            ]);
-            return;
-        }
-
         try {
-            $sql = "INSERT INTO produk
-                    (nama_produk, harga, stok, foto, deskripsi)
-                    VALUES (:nama, :harga, :stok, :foto, :deskripsi)";
+            $nama = $_POST['nama_produk'] ?? '';
+            $harga = $_POST['harga'] ?? 0;
+            $stok = $_POST['stok'] ?? 0;
+            $deskripsi = $_POST['deskripsi'] ?? '';
 
-            $stmt = $conn->prepare($sql);
+            if (trim($nama) === '') {
+                throw new Exception("Nama produk wajib diisi.");
+            }
 
-            $stmt->execute([
-                ':nama' => trim($data['nama_produk']),
-                ':harga' => $data['harga'],
-                ':stok' => $data['stok'],
-                ':foto' => $data['foto'] ?? null,
-                ':deskripsi' => $data['deskripsi'] ?? null
+            $foto = $this->uploadFoto();
+
+            $query = $conn->prepare(
+                "INSERT INTO produk (nama_produk, harga, stok, foto, deskripsi)
+                 VALUES (?, ?, ?, ?, ?)"
+            );
+
+            $query->execute([
+                $nama,
+                $harga,
+                $stok,
+                $foto,
+                $deskripsi
             ]);
-
-            http_response_code(201);
 
             echo json_encode([
                 "status" => true,
                 "message" => "Produk berhasil ditambahkan",
-                "id_produk" => $conn->lastInsertId()
+                "id_produk" => $conn->lastInsertId(),
+                "foto" => $foto
             ]);
 
-        } catch (PDOException $e) {
-            http_response_code(500);
-
+        } catch (Throwable $e) {
+            http_response_code(400);
             echo json_encode([
                 "status" => false,
-                "message" => "Gagal menambahkan produk"
+                "message" => $e->getMessage()
             ]);
         }
     }
@@ -90,71 +121,62 @@ class ProdukController
     {
         global $conn;
 
-        $data = json_decode(file_get_contents("php://input"), true);
-
-        if (
-            !is_array($data) ||
-            empty($data['nama_produk']) ||
-            !isset($data['harga']) ||
-            !isset($data['stok'])
-        ) {
-            http_response_code(400);
-
-            echo json_encode([
-                "status" => false,
-                "message" => "Nama produk, harga, dan stok wajib diisi"
-            ]);
-            return;
-        }
-
         try {
-            $sql = "UPDATE produk SET
-                    nama_produk = :nama,
-                    harga = :harga,
-                    stok = :stok,
-                    foto = :foto,
-                    deskripsi = :deskripsi
-                    WHERE id_produk = :id";
+            $nama = $_POST['nama_produk'] ?? '';
+            $harga = $_POST['harga'] ?? 0;
+            $stok = $_POST['stok'] ?? 0;
+            $deskripsi = $_POST['deskripsi'] ?? '';
 
-            $stmt = $conn->prepare($sql);
+            if (trim($nama) === '') {
+                throw new Exception("Nama produk wajib diisi.");
+            }
 
-            $stmt->execute([
-                ':nama' => trim($data['nama_produk']),
-                ':harga' => $data['harga'],
-                ':stok' => $data['stok'],
-                ':foto' => $data['foto'] ?? null,
-                ':deskripsi' => $data['deskripsi'] ?? null,
-                ':id' => $id
+            $cek = $conn->prepare("SELECT * FROM produk WHERE id_produk = ?");
+            $cek->execute([$id]);
+            $produk = $cek->fetch();
+
+            if (!$produk) {
+                throw new Exception("Produk tidak ditemukan.");
+            }
+
+            $fotoBaru = $this->uploadFoto();
+            $foto = $fotoBaru ?? $produk['foto'];
+
+            $query = $conn->prepare(
+                "UPDATE produk
+                 SET nama_produk = ?, harga = ?, stok = ?, foto = ?, deskripsi = ?
+                 WHERE id_produk = ?"
+            );
+
+            $query->execute([
+                $nama,
+                $harga,
+                $stok,
+                $foto,
+                $deskripsi,
+                $id
             ]);
 
-            if ($stmt->rowCount() === 0) {
-                $check = $conn->prepare(
-                    "SELECT id_produk FROM produk WHERE id_produk = ?"
-                );
-                $check->execute([$id]);
+            if ($fotoBaru && !empty($produk['foto'])) {
+                $folder = __DIR__ . '/../../uploads/produk/';
+                $fotoLama = $folder . basename($produk['foto']);
 
-                if (!$check->fetch()) {
-                    http_response_code(404);
-
-                    echo json_encode([
-                        "status" => false,
-                        "message" => "Produk tidak ditemukan"
-                    ]);
-                    return;
+                if (is_file($fotoLama)) {
+                    unlink($fotoLama);
                 }
             }
 
             echo json_encode([
                 "status" => true,
-                "message" => "Produk berhasil diperbarui"
+                "message" => "Produk berhasil diperbarui",
+                "foto" => $foto
             ]);
 
-        } catch (PDOException $e) {
-            http_response_code(500);
-
+        } catch (Throwable $e) {
+            http_response_code(400);
             echo json_encode([
                 "status" => false,
-                "message" => "Gagal memperbarui produk"
+                "message" => $e->getMessage()
             ]);
         }
     }
@@ -165,20 +187,24 @@ class ProdukController
         global $conn;
 
         try {
-            $stmt = $conn->prepare(
-                "DELETE FROM produk WHERE id_produk = :id"
-            );
+            $cek = $conn->prepare("SELECT foto FROM produk WHERE id_produk = ?");
+            $cek->execute([$id]);
+            $produk = $cek->fetch();
 
-            $stmt->execute([':id' => $id]);
+            if (!$produk) {
+                throw new Exception("Produk tidak ditemukan.");
+            }
 
-            if ($stmt->rowCount() === 0) {
-                http_response_code(404);
+            $query = $conn->prepare("DELETE FROM produk WHERE id_produk = ?");
+            $query->execute([$id]);
 
-                echo json_encode([
-                    "status" => false,
-                    "message" => "Produk tidak ditemukan"
-                ]);
-                return;
+            if (!empty($produk['foto'])) {
+                $folder = __DIR__ . '/../../uploads/produk/';
+                $foto = $folder . basename($produk['foto']);
+
+                if (is_file($foto)) {
+                    unlink($foto);
+                }
             }
 
             echo json_encode([
@@ -186,12 +212,11 @@ class ProdukController
                 "message" => "Produk berhasil dihapus"
             ]);
 
-        } catch (PDOException $e) {
-            http_response_code(500);
-
+        } catch (Throwable $e) {
+            http_response_code(400);
             echo json_encode([
                 "status" => false,
-                "message" => "Gagal menghapus produk. Periksa apakah produk digunakan dalam pesanan."
+                "message" => $e->getMessage()
             ]);
         }
     }
