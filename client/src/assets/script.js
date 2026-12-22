@@ -33,7 +33,6 @@ let adminLoggedIn = false;
 let notificationTimer = null;
 let customerNotificationTimer = null;
 
-
 // =====================================================
 // FUNGSI DASAR
 // =====================================================
@@ -48,19 +47,10 @@ function loadData(key, fallback) {
     }
 }
 
-
 function saveLocalData() {
-    localStorage.setItem(
-        STORAGE.cart,
-        JSON.stringify(cart)
-    );
-
-    localStorage.setItem(
-        STORAGE.testimonials,
-        JSON.stringify(testimonials)
-    );
+    localStorage.setItem(STORAGE.cart, JSON.stringify(cart));
+    localStorage.setItem(STORAGE.testimonials, JSON.stringify(testimonials));
 }
-
 
 function rupiah(value) {
     return new Intl.NumberFormat("id-ID", {
@@ -69,7 +59,6 @@ function rupiah(value) {
         maximumFractionDigits: 0
     }).format(Number(value) || 0);
 }
-
 
 function escapeHTML(value) {
     return String(value ?? "").replace(/[&<>"']/g, char => ({
@@ -81,8 +70,6 @@ function escapeHTML(value) {
     })[char]);
 }
 
-
-// Mengubah nama file foto menjadi URL yang benar.
 function getFotoUrl(foto) {
     if (!foto) return "";
 
@@ -92,40 +79,23 @@ function getFotoUrl(foto) {
         return value;
     }
 
-    // Foto produk disimpan di server/uploads/produk/
-    return "http://localhost/BelajarGithubProjectRisol4/client/src/assets/" + value.replace(/^\/+/, "");
+    return "http://localhost/BelajarGithubProjectRisol4/client/src/assets/" +
+        value.replace(/^\/+/, "");
 }
-
 
 function ambilData(result) {
     if (Array.isArray(result)) return result;
-
-    if (Array.isArray(result.data)) {
-        return result.data;
-    }
-
-    if (Array.isArray(result.produk)) {
-        return result.produk;
-    }
-
-    if (Array.isArray(result.pesanan)) {
-        return result.pesanan;
-    }
-
+    if (Array.isArray(result.data)) return result.data;
+    if (Array.isArray(result.produk)) return result.produk;
+    if (Array.isArray(result.pesanan)) return result.pesanan;
     return [];
 }
-
 
 // =====================================================
 // KONEKSI API
 // =====================================================
 
-async function apiRequest(
-    route,
-    method = "GET",
-    data = null,
-    id = null
-) {
+async function apiRequest(route, method = "GET", data = null, id = null) {
     let url = `${API_BASE}?route=${encodeURIComponent(route)}`;
 
     if (id !== null) {
@@ -140,8 +110,6 @@ async function apiRequest(
 
     if (data !== null) {
         if (data instanceof FormData) {
-            // Jangan mengatur Content-Type secara manual
-            // karena browser membuat multipart boundary.
             options.body = data;
         } else {
             options.headers["Content-Type"] = "application/json";
@@ -176,7 +144,6 @@ async function apiRequest(
     return result;
 }
 
-
 // =====================================================
 // NAVIGASI HALAMAN
 // =====================================================
@@ -186,7 +153,6 @@ document.querySelectorAll(".nav-link").forEach(button => {
         showPage(button.dataset.page);
     });
 });
-
 
 function showPage(pageId) {
     document.querySelectorAll(".page").forEach(page => {
@@ -222,7 +188,6 @@ function showPage(pageId) {
     });
 }
 
-
 // =====================================================
 // PRODUK DARI DATABASE
 // =====================================================
@@ -238,21 +203,18 @@ function normalisasiProduk(item) {
     };
 }
 
-
 async function loadProducts() {
     try {
         const result = await apiRequest("produk");
 
         products = ambilData(result).map(normalisasiProduk);
 
-        // Hapus produk yang sudah tidak ada di database.
         cart = cart.filter(item =>
             products.some(product =>
                 product.id === Number(item.productId)
             )
         );
 
-        // Sesuaikan nama, harga, dan jumlah keranjang.
         cart = cart.map(item => {
             const product = products.find(entry =>
                 entry.id === Number(item.productId)
@@ -281,14 +243,9 @@ async function loadProducts() {
 
     } catch (error) {
         console.error("Gagal memuat produk:", error);
-
-        alert(
-            "Produk gagal dimuat dari server.\n" +
-            error.message
-        );
+        alert("Produk gagal dimuat dari server.\n" + error.message);
     }
 }
-
 
 // =====================================================
 // MENAMPILKAN PRODUK DI HALAMAN PELANGGAN
@@ -311,9 +268,7 @@ function renderProductsOnPage() {
 
     productList.innerHTML = products.map(product => `
         <article class="produk-card">
-
             <div class="produk-foto">
-
                 ${
                     product.image
                     ? `
@@ -330,11 +285,9 @@ function renderProductsOnPage() {
                 <span class="label-stok">
                     ${product.stock > 0 ? "Tersedia" : "Stok Habis"}
                 </span>
-
             </div>
 
             <div class="produk-info">
-
                 <h3>${escapeHTML(product.name)}</h3>
 
                 <p class="deskripsi">
@@ -360,13 +313,10 @@ function renderProductsOnPage() {
                 >
                     ${product.stock <= 0 ? "Stok Habis" : "Pesan Sekarang"}
                 </button>
-
             </div>
-
         </article>
     `).join("");
 
-    // Event tombol pesan produk.
     productList.querySelectorAll(".tombol-pesan").forEach(button => {
         button.addEventListener("click", () => {
             const productId = Number(button.dataset.productId);
@@ -374,7 +324,6 @@ function renderProductsOnPage() {
         });
     });
 }
-
 
 // =====================================================
 // KERANJANG
@@ -422,7 +371,6 @@ window.pesanProduk = function (productId) {
     alert(`${product.name} berhasil ditambahkan ke keranjang.`);
 };
 
-
 function renderCart() {
     const cartItems = document.getElementById("cartItems");
     const cartCount = document.getElementById("cartCount");
@@ -456,14 +404,12 @@ function renderCart() {
 
     cartItems.innerHTML = cart.map(item => `
         <div class="cart-item">
-
             <div>
                 <strong>${escapeHTML(item.name)}</strong>
                 <p>${item.quantity} × ${rupiah(item.price)}</p>
             </div>
 
             <div class="cart-item-actions">
-
                 <button
                     type="button"
                     onclick="ubahJumlahKeranjang(${item.productId}, -1)"
@@ -487,13 +433,10 @@ function renderCart() {
                 >
                     Hapus
                 </button>
-
             </div>
-
         </div>
     `).join("");
 }
-
 
 window.ubahJumlahKeranjang = function (productId, change) {
     const item = cart.find(entry =>
@@ -512,11 +455,9 @@ window.ubahJumlahKeranjang = function (productId, change) {
         cart = cart.filter(entry =>
             Number(entry.productId) !== Number(productId)
         );
-
     } else if (nextQuantity > product.stock) {
         alert("Jumlah melebihi stok yang tersedia.");
         return;
-
     } else {
         item.quantity = nextQuantity;
     }
@@ -524,7 +465,6 @@ window.ubahJumlahKeranjang = function (productId, change) {
     saveLocalData();
     renderCart();
 };
-
 
 window.hapusDariKeranjang = function (productId) {
     cart = cart.filter(item =>
@@ -535,8 +475,6 @@ window.hapusDariKeranjang = function (productId) {
     renderCart();
 };
 
-
-// Tombol kosongkan keranjang.
 document.getElementById("clearCart")?.addEventListener("click", () => {
     if (!cart.length) return;
 
@@ -547,15 +485,11 @@ document.getElementById("clearCart")?.addEventListener("click", () => {
     }
 });
 
-
-// Tombol lihat keranjang.
 document.getElementById("showCart")?.addEventListener("click", () => {
     document.getElementById("checkout")
         ?.scrollIntoView({ behavior: "smooth" });
 });
 
-
-// Tombol lanjut ke checkout.
 document.getElementById("checkoutButton")?.addEventListener("click", () => {
     if (!cart.length) {
         alert("Keranjang masih kosong.");
@@ -569,8 +503,6 @@ document.getElementById("checkoutButton")?.addEventListener("click", () => {
     if (orderForm) orderForm.hidden = false;
 });
 
-
-// Tombol kembali ke keranjang.
 document.getElementById("backToCart")?.addEventListener("click", () => {
     const orderForm = document.getElementById("orderForm");
     const cartPanel = document.getElementById("cartPanel");
@@ -578,7 +510,6 @@ document.getElementById("backToCart")?.addEventListener("click", () => {
     if (orderForm) orderForm.hidden = true;
     if (cartPanel) cartPanel.hidden = false;
 });
-
 
 // =====================================================
 // METODE PENERIMAAN PESANAN
@@ -589,7 +520,6 @@ const addressGroup = document.getElementById("addressGroup");
 const pickupGroup = document.getElementById("pickupGroup");
 const addressInput = document.getElementById("address");
 const pickupInput = document.getElementById("pickupTime");
-
 
 function updateReceivingMethod() {
     const isDelivery = methodSelect?.value === "delivery";
@@ -611,10 +541,8 @@ function updateReceivingMethod() {
     }
 }
 
-
 methodSelect?.addEventListener("change", updateReceivingMethod);
 updateReceivingMethod();
-
 
 // =====================================================
 // CHECKOUT - SIMPAN PESANAN KE DATABASE
@@ -673,7 +601,6 @@ document.getElementById("orderForm")?.addEventListener(
             return;
         }
 
-        // Periksa stok sebelum checkout.
         for (const item of cart) {
             const product = products.find(entry =>
                 entry.id === Number(item.productId)
@@ -689,19 +616,14 @@ document.getElementById("orderForm")?.addEventListener(
         const payload = {
             nama: nama,
             no_hp: noHp,
-
             metode_pesanan: method === "delivery"
                 ? "antar"
                 : "ambil",
-
             alamat: alamat,
-
             waktu_ambil: waktuAmbil
                 ? waktuAmbil.replace("T", " ") + ":00"
                 : null,
-
             catatan: catatan,
-
             items: cart.map(item => ({
                 id_produk: Number(item.productId),
                 jumlah: Number(item.quantity)
@@ -726,7 +648,6 @@ document.getElementById("orderForm")?.addEventListener(
             const data = result.data || result;
             const token = data.token_tracking;
 
-            // Simpan token untuk mengambil notifikasi pelanggan.
             if (token && token.length === 64) {
                 localStorage.setItem(
                     STORAGE.trackingToken,
@@ -760,15 +681,11 @@ document.getElementById("orderForm")?.addEventListener(
                 "Pesanan gagal dibuat.\n" +
                 error.message
             );
-
         } finally {
-            if (submitButton) {
-                submitButton.disabled = false;
-            }
+            if (submitButton) submitButton.disabled = false;
         }
     }
 );
-
 
 // =====================================================
 // NOTIFIKASI PELANGGAN
@@ -814,7 +731,6 @@ function buatPanelNotifikasiPelanggan() {
     document.body.appendChild(box);
 }
 
-
 async function loadCustomerNotifications() {
     const token = localStorage.getItem(STORAGE.trackingToken);
 
@@ -841,25 +757,23 @@ async function loadCustomerNotifications() {
 
         buatPanelNotifikasiPelanggan();
 
-        const box = document.getElementById(
-            "customerNotificationBox"
-        );
-
-        const list = document.getElementById(
-            "customerNotificationList"
-        );
-
+        const box = document.getElementById("customerNotificationBox");
+        const list = document.getElementById("customerNotificationList");
         const notifications = ambilData(result);
 
-        if (!notifications.length) {
-            list.innerHTML = "Belum ada notifikasi.";
+        // Hanya tampilkan notifikasi yang belum dibaca
+        const belumDibaca = notifications.filter(
+            item => Number(item.dibaca) === 0
+        );
+
+        if (!belumDibaca.length) {
             box.style.display = "none";
             return;
         }
 
         box.style.display = "block";
 
-        list.innerHTML = notifications.map(item => `
+        list.innerHTML = belumDibaca.map(item => `
             <div style="
                 border-bottom:1px solid #eee2d6;
                 padding:10px 0;
@@ -874,11 +788,28 @@ async function loadCustomerNotifications() {
             </div>
         `).join("");
 
+        // Tandai sudah dibaca setelah 5 detik, lalu sembunyikan
+        clearTimeout(window.customerNotifTimeout);
+        window.customerNotifTimeout = setTimeout(async () => {
+            box.style.display = "none";
+
+            try {
+                await fetch(
+                    `${API_BASE}?route=notifikasi-pelanggan-baca&token=${encodeURIComponent(token)}`,
+                    {
+                        method: "PUT",
+                        credentials: "include"
+                    }
+                );
+            } catch (error) {
+                console.error("Gagal tandai notifikasi pelanggan:", error);
+            }
+        }, 5000);
+
     } catch (error) {
         console.error("Notifikasi pelanggan:", error);
     }
 }
-
 
 // =====================================================
 // LOGIN ADMIN
@@ -944,7 +875,6 @@ document.getElementById("loginForm")?.addEventListener(
     }
 );
 
-
 // =====================================================
 // CEK LOGIN ADMIN
 // =====================================================
@@ -968,7 +898,6 @@ async function cekLoginAdmin() {
         mulaiPollingAdmin();
     }
 }
-
 
 // =====================================================
 // LOGOUT ADMIN
@@ -999,7 +928,6 @@ document.getElementById("logoutButton")?.addEventListener(
         alert("Berhasil keluar dari dashboard admin.");
     }
 );
-
 
 // =====================================================
 // DASHBOARD ADMIN
@@ -1040,7 +968,6 @@ function renderAdmin() {
     renderAdminTestimonials();
 }
 
-
 // =====================================================
 // PRODUK ADMIN
 // =====================================================
@@ -1058,7 +985,6 @@ function renderAdminProducts() {
 
     tbody.innerHTML = products.map(product => `
         <tr>
-
             <td>
                 ${
                     product.image
@@ -1087,7 +1013,6 @@ function renderAdminProducts() {
             <td>${product.stock}</td>
 
             <td>
-
                 <button
                     type="button"
                     class="table-button"
@@ -1103,13 +1028,10 @@ function renderAdminProducts() {
                 >
                     Hapus
                 </button>
-
             </td>
-
         </tr>
     `).join("");
 }
-
 
 // =====================================================
 // TAMBAH PRODUK DENGAN FOTO
@@ -1199,13 +1121,11 @@ document.getElementById("productForm")?.addEventListener(
                 "Gagal menambahkan produk:\n" +
                 error.message
             );
-
         } finally {
             if (submitButton) submitButton.disabled = false;
         }
     }
 );
-
 
 // =====================================================
 // EDIT PRODUK DENGAN FOTO OPSIONAL
@@ -1284,7 +1204,6 @@ window.editProduct = async function (id) {
 
     const payload = new FormData();
 
-    // POST + _method=PUT agar PHP menerima $_FILES.
     payload.append("_method", "PUT");
     payload.append("nama_produk", name.trim());
     payload.append("harga", parsedPrice);
@@ -1312,7 +1231,6 @@ window.editProduct = async function (id) {
         );
     }
 };
-
 
 // =====================================================
 // HAPUS PRODUK
@@ -1353,7 +1271,6 @@ window.deleteProduct = async function (id) {
     }
 };
 
-
 // =====================================================
 // PESANAN ADMIN DARI DATABASE
 // =====================================================
@@ -1377,33 +1294,23 @@ function normalisasiPesanan(item) {
 
     return {
         id: Number(item.id_pesanan ?? item.id),
-
         customerName:
             item.nama ??
             item.nama_pelanggan ??
             item.customerName ??
             "",
-
         phone: item.no_hp ?? item.phone ?? "",
-
         method: method,
-
         address: item.alamat ?? "",
-
         pickupTime: item.waktu_ambil ?? "",
-
         notes: item.catatan ?? "",
-
         total: Number(item.total_harga ?? item.total ?? 0),
-
         status: statusMap[item.status] || item.status,
-
         items: detail.map(detailItem => ({
             name:
                 detailItem.nama_produk ??
                 detailItem.name ??
                 "",
-
             quantity: Number(
                 detailItem.jumlah ??
                 detailItem.quantity ??
@@ -1412,7 +1319,6 @@ function normalisasiPesanan(item) {
         }))
     };
 }
-
 
 async function loadAdminOrders() {
     if (!adminLoggedIn) return;
@@ -1429,7 +1335,6 @@ async function loadAdminOrders() {
         console.error("Gagal memuat pesanan admin:", error);
     }
 }
-
 
 // =====================================================
 // MENAMPILKAN PESANAN DI ADMIN
@@ -1471,7 +1376,6 @@ function renderAdminOrders() {
 
         return `
             <tr>
-
                 <td>
                     ${escapeHTML(order.customerName)}
                     <br>
@@ -1505,12 +1409,10 @@ function renderAdminOrders() {
                         `).join("")}
                     </select>
                 </td>
-
             </tr>
         `;
     }).join("");
 }
-
 
 // =====================================================
 // UBAH STATUS PESANAN MELALUI API
@@ -1549,7 +1451,6 @@ window.ubahStatusPesanan = async function (id, status) {
     }
 };
 
-
 // =====================================================
 // NOTIFIKASI ADMIN
 // =====================================================
@@ -1578,6 +1479,7 @@ function buatPanelNotifikasiAdmin() {
         padding: 15px;
         box-shadow: 0 5px 20px rgba(0,0,0,.15);
         z-index: 9999;
+        display: none;
     `;
 
     box.innerHTML = `
@@ -1586,13 +1488,12 @@ function buatPanelNotifikasiAdmin() {
         </h3>
 
         <div id="adminNotificationList">
-            Memuat notifikasi...
+            Belum ada notifikasi.
         </div>
     `;
 
     document.body.appendChild(box);
 }
-
 
 async function loadAdminNotifications() {
     if (!adminLoggedIn) return;
@@ -1602,18 +1503,23 @@ async function loadAdminNotifications() {
 
         buatPanelNotifikasiAdmin();
 
-        const list = document.getElementById(
-            "adminNotificationList"
-        );
-
+        const box = document.getElementById("adminNotificationBox");
+        const list = document.getElementById("adminNotificationList");
         const notifications = ambilData(result);
 
-        if (!notifications.length) {
-            list.innerHTML = "Belum ada notifikasi.";
+        // Hanya tampilkan yang belum dibaca
+        const belumDibaca = notifications.filter(
+            item => Number(item.dibaca) === 0
+        );
+
+        if (!belumDibaca.length) {
+            box.style.display = "none";
             return;
         }
 
-        list.innerHTML = notifications.map(item => `
+        box.style.display = "block";
+
+        list.innerHTML = belumDibaca.map(item => `
             <div style="
                 border-bottom:1px solid #eee2d6;
                 padding:10px 0;
@@ -1628,11 +1534,31 @@ async function loadAdminNotifications() {
             </div>
         `).join("");
 
+        // Tandai semua sudah dibaca setelah 5 detik, lalu sembunyikan
+        clearTimeout(window.adminNotifTimeout);
+        window.adminNotifTimeout = setTimeout(async () => {
+            box.style.display = "none";
+
+            try {
+                await Promise.all(
+                    belumDibaca.map(item =>
+                        apiRequest(
+                            "notifikasi-baca",
+                            "PUT",
+                            null,
+                            item.id_notifikasi
+                        )
+                    )
+                );
+            } catch (error) {
+                console.error("Gagal tandai notifikasi admin:", error);
+            }
+        }, 5000);
+
     } catch (error) {
         console.error("Notifikasi admin:", error);
     }
 }
-
 
 // =====================================================
 // POLLING NOTIFIKASI DAN PESANAN
@@ -1652,7 +1578,6 @@ function mulaiPollingAdmin() {
     }, 15000);
 }
 
-
 function mulaiPollingPelanggan() {
     loadCustomerNotifications();
 
@@ -1664,7 +1589,6 @@ function mulaiPollingPelanggan() {
         loadCustomerNotifications();
     }, 15000);
 }
-
 
 // =====================================================
 // TESTIMONI
@@ -1685,7 +1609,6 @@ function renderTestimonials() {
         } else {
             list.innerHTML = testimonials.map(item => `
                 <article class="testimonial-card">
-
                     <div class="testimonial-stars">
                         ★★★★★
                     </div>
@@ -1700,7 +1623,6 @@ function renderTestimonials() {
                         ${new Date(item.createdAt)
                             .toLocaleDateString("id-ID")}
                     </small>
-
                 </article>
             `).join("");
         }
@@ -1730,7 +1652,6 @@ function renderTestimonials() {
     }
 }
 
-
 // =====================================================
 // TESTIMONI DI DASHBOARD ADMIN
 // =====================================================
@@ -1749,7 +1670,6 @@ function renderAdminTestimonials() {
 
     list.innerHTML = testimonials.map(item => `
         <div class="testimonial-card">
-
             <strong>
                 ${escapeHTML(item.customerName)}
             </strong>
@@ -1760,11 +1680,9 @@ function renderAdminTestimonials() {
                 ${new Date(item.createdAt)
                     .toLocaleDateString("id-ID")}
             </small>
-
         </div>
     `).join("");
 }
-
 
 // =====================================================
 // FORM KIRIM TESTIMONI
@@ -1817,7 +1735,6 @@ document.getElementById("testimonialForm")?.addEventListener(
     }
 );
 
-
 // =====================================================
 // INISIALISASI WEBSITE
 // =====================================================
@@ -1832,7 +1749,6 @@ async function initRisolKu() {
 
     mulaiPollingPelanggan();
 }
-
 
 // Jalankan website.
 initRisolKu();

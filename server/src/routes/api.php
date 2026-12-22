@@ -142,9 +142,28 @@ if ($route === 'notifikasi-admin' && $method === 'GET') {
     exit;
 }
 
+
 // Notifikasi pelanggan
 if ($route === 'notifikasi-pelanggan' && $method === 'GET') {
     $notifikasiController->indexPelanggan();
+    exit;
+}
+
+// Tandai notifikasi admin sudah dibaca
+if ($route === 'notifikasi-baca' && $method === 'PUT') {
+    if (!AuthMiddleware::check()) {
+        exit;
+    }
+    if ($id !== null) {
+        $notifikasiController->tandaiDibaca($id);
+        exit;
+    }
+}
+
+// Tandai notifikasi pelanggan sudah dibaca
+if ($route === 'notifikasi-pelanggan-baca' && $method === 'PUT') {
+    $token = $_GET['token'] ?? null;
+    $notifikasiController->tandaiDibaca(null, $token);
     exit;
 }
 

@@ -15,7 +15,7 @@ class NotifikasiController
                         n.id_pesanan,
                         n.judul,
                         n.pesan,
-                        n.status_baca,
+                        n.dibaca,
                         n.created_at
                     FROM notifikasi n
                     WHERE n.penerima = 'admin'
@@ -62,7 +62,7 @@ class NotifikasiController
                         id_pesanan,
                         judul,
                         pesan,
-                        status_baca,
+                        dibaca,
                         created_at
                     FROM notifikasi
                     WHERE penerima = 'pelanggan'
@@ -84,6 +84,47 @@ class NotifikasiController
             echo json_encode([
                 "status" => false,
                 "message" => "Gagal mengambil notifikasi pelanggan"
+            ]);
+        }
+    }
+
+    // UPDATE: Tandai notifikasi sudah dibaca
+    public function tandaiDibaca($id = null, $token = null)
+    {
+        global $conn;
+
+        try {
+            if ($id !== null) {
+                // Tandai satu notifikasi
+                $stmt = $conn->prepare(
+                    "UPDATE notifikasi SET dibaca = 1 WHERE id_notifikasi = ?"
+                );
+                $stmt->execute([$id]);
+            } elseif ($token !== null) {
+                // Tandai semua notifikasi milik pelanggan berdasarkan token
+                $stmt = $conn->prepare(
+                    "UPDATE notifikasi SET dibaca = 1 WHERE token_tracking = ?"
+                );
+                $stmt->execute([$token]);
+            } else {
+                http_response_code(400);
+                echo json_encode([
+                    "status" => false,
+                    "message" => "ID notifikasi atau token wajib disertakan"
+                ]);
+                return;
+            }
+
+            echo json_encode([
+                "status" => true,
+                "message" => "Notifikasi ditandai sudah dibaca"
+            ]);
+
+        } catch (PDOException $e) {
+            http_response_code(500);
+            echo json_encode([
+                "status" => false,
+                "message" => "Gagal menandai notifikasi"
             ]);
         }
     }
