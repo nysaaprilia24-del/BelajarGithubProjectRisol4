@@ -69,26 +69,41 @@ if ($route === 'produk') {
         exit;
     }
 
-    if (in_array($method, ['POST', 'PUT', 'DELETE'])) {
+    if ($method === 'POST') {
 
         if (!AuthMiddleware::check()) {
             exit;
         }
 
-        if ($method === 'POST') {
-            $produkController->store();
-            exit;
-        }
-
-        if ($method === 'PUT' && $id !== null) {
+        // UPDATE PRODUK MENGGUNAKAN POST METHOD OVERRIDE
+        if (($_POST['_method'] ?? '') === 'PUT' && $id !== null) {
             $produkController->update($id);
             exit;
         }
 
-        if ($method === 'DELETE' && $id !== null) {
-            $produkController->destroy($id);
+        // TAMBAH PRODUK
+        $produkController->store();
+        exit;
+    }
+
+    if ($method === 'PUT' && $id !== null) {
+
+        if (!AuthMiddleware::check()) {
             exit;
         }
+
+        $produkController->update($id);
+        exit;
+    }
+
+    if ($method === 'DELETE' && $id !== null) {
+
+        if (!AuthMiddleware::check()) {
+            exit;
+        }
+
+        $produkController->destroy($id);
+        exit;
     }
 }
 
@@ -127,6 +142,7 @@ if ($route === 'pesanan-status' && $method === 'PUT') {
     }
 }
 
+
 // ===============================
 // ROUTE NOTIFIKASI
 // ===============================
@@ -147,6 +163,7 @@ if ($route === 'notifikasi-pelanggan' && $method === 'GET') {
     $notifikasiController->indexPelanggan();
     exit;
 }
+
 
 // ===============================
 // ENDPOINT TIDAK DITEMUKAN
