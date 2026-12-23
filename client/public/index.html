@@ -55,7 +55,7 @@
                     <p>Pilih risol favoritmu, cocok untuk teman santai!</p>
                 </div>
 
-                <div class="produk-container">
+                <div class="produk-container" id="productList">
 
                     <!-- PRODUK 1 -->
                     <article class="produk-card">
@@ -230,6 +230,58 @@
 
                 </div>
             </section>
+
+
+            <!-- RIWAYAT PESANAN PELANGGAN -->
+            <section class="section" id="order-history">
+
+                <div class="section-title">
+                    <div>
+                        <p class="eyebrow">PESANAN SAYA</p>
+                        <h2>Riwayat Pesanan</h2>
+                    </div>
+                </div>
+
+                <div class="panel">
+                    <p class="muted">
+                        Masukkan nama dan nomor HP yang digunakan
+                        saat melakukan pemesanan.
+                    </p>
+
+                    <form id="historyForm">
+                        <label for="historyName">Nama pemesan</label>
+                        <input
+                            type="text"
+                            id="historyName"
+                            placeholder="Masukkan nama"
+                            required
+                        >
+
+                        <label for="historyPhone">Nomor HP</label>
+                        <input
+                            type="tel"
+                            id="historyPhone"
+                            placeholder="Masukkan nomor HP"
+                            required
+                        >
+
+                        <button
+                            type="submit"
+                            class="primary-button full"
+                        >
+                            Cari Pesanan
+                        </button>
+                    </form>
+
+                    <div id="historyResult" style="margin-top: 20px;">
+                        <p class="muted">
+                            Riwayat pesanan akan ditampilkan di sini.
+                        </p>
+                    </div>
+                </div>
+
+            </section>
+
 
         </section>
 

@@ -19,19 +19,45 @@ const baca = (key, fallback) => {
     }
 };
 
-// Data demo. Nantinya bisa diganti dengan data dari backend.
-let products = baca("risolProducts", [
-    { id: 1, name: "Risol Mayo", price: 3000, stock: 30,
-      description: "Risol gurih dengan isian mayo yang creamy.", icon: "🥟" },
-    { id: 2, name: "Risol Sayur", price: 2500, stock: 25,
-      description: "Isian sayur yang lezat untuk teman bersantai.", icon: "🥬" },
-    { id: 3, name: "Risol Ayam", price: 3500, stock: 20,
-      description: "Risol dengan isian ayam yang gurih.", icon: "🍗" }
-]);
+
+// Data produk diambil dari database MySQL.
+let products = [];
 
 let orders = baca("risolOrders", []);
 let testimonials = baca("risolTestimonials", []);
 let cart = [];
+
+// Mengambil data produk dari API.
+async function loadProducts() {
+    try {
+        const response = await fetch(
+            "/github/BelajarGithubProjectRisol4/api_produk.php"
+        );
+
+        const hasil = await response.json();
+
+        if (!response.ok || !hasil.status) {
+            throw new Error(hasil.pesan || "Gagal mengambil produk.");
+        }
+
+        products = hasil.data.map(produk => ({
+            id: Number(produk.id_produk),
+            name: produk.nama_produk,
+            price: Number(produk.harga),
+            stock: Number(produk.stok),
+            description: produk.deskripsi || "Risol lezat pilihan.",
+            icon: "🥟"
+        }));
+
+        return products;
+
+    } catch (error) {
+        console.error("Gagal memuat produk:", error);
+        alert("Produk gagal dimuat dari database.");
+        throw error;
+    }
+}
+
 
 let nextProductId = Math.max(0, ...products.map(p => p.id)) + 1;
 let nextOrderId = Math.max(1000, ...orders.map(o => o.id)) + 1;
@@ -59,56 +85,76 @@ document.querySelectorAll(".nav-link").forEach(button => {
 });
 
 // Katalog produk
+
 function renderProducts() {
-    $("#productList").innerHTML = products.map(product => `
-        <article class="product-card">
-            <div class="product-icon">${product.icon || "🥟"}</div>
-            <h3>${escapeHTML(product.name)}</h3>
-            <p class="product-description">
-                ${escapeHTML(product.description || "Risol lezat pilihan.")}
-            </p>
-            <span class="stock ${product.stock === 0 ? "empty" : ""}">
-                ${product.stock > 0
-                    ? "Stok: " + product.stock
-                    : "Stok habis"}
-            </span>
-            <p class="product-price">${rupiah(product.price)}</p>
-            <div class="quantity-control">
-                <label for="qty-${product.id}">Jumlah</label>
-                <input id="qty-${product.id}" type="number"
-                    min="1" max="${product.stock}" value="1"
-                    ${product.stock === 0 ? "disabled" : ""}>
-            </div>
-            <button class="primary-button full"
-                data-add="${product.id}"
-                ${product.stock === 0 ? "disabled" : ""}>
-                Tambah ke Keranjang
-            </button>
-        </article>
-    `).join("");
+    const daftarFoto = {
+        "Risol Mayo": "mayo.jpg",
+        "Risol Choco Cruncy": "risol cruncy.jpg",
+        "Risol Matcha": "matcha.jpg"
+    };
+
+    $("#productList").innerHTML = products.map(product => {
+        const foto = daftarFoto[product.name] || "risol.jpeg";
+
+        return `
+            <article class="produk-card">
+                <div class="produk-foto">
+                    <img
+                        src="../src/assets/${foto}"
+                        alt="${escapeHTML(product.name)}"
+                    >
+                    <span class="label-stok">
+                        ${product.stock > 0 ? "Stok tersedia" : "Stok habis"}
+                    </span>
+                </div>
+
+                <div class="produk-info">
+                    <h3>${escapeHTML(product.name)}</h3>
+
+                    <p class="deskripsi">
+                        ${escapeHTML(product.description)}
+                    </p>
+
+                    <p class="harga">
+                        ${rupiah(product.price)} <small>/ pcs</small>
+                    </p>
+
+                    <p class="stok">
+                        Stok: <span>${product.stock}</span> pcs
+                    </p>
+
+                    <button
+                        class="tombol-pesan"
+                        data-add="${product.id}"
+                        ${product.stock <= 0 ? "disabled" : ""}
+                    >
+                        Pesan Sekarang
+                    </button>
+                </div>
+            </article>
+        `;
+    }).join("");
 
     document.querySelectorAll("[data-add]").forEach(button => {
         button.addEventListener("click", () => {
             const id = Number(button.dataset.add);
             const product = products.find(p => p.id === id);
-            const quantity = Number($("#qty-" + id).value);
+
+            if (!product || product.stock <= 0) {
+                alert("Stok produk habis.");
+                return;
+            }
+
             const inCart = cart.find(item => item.id === id);
-            const existingQuantity = inCart ? inCart.quantity : 0;
-
-            if (!product || !Number.isInteger(quantity) || quantity < 1) {
-                alert("Masukkan jumlah produk yang valid.");
-                return;
-            }
-
-            if (existingQuantity + quantity > product.stock) {
-                alert("Jumlah melebihi stok yang tersedia.");
-                return;
-            }
 
             if (inCart) {
-                inCart.quantity += quantity;
+                if (inCart.quantity >= product.stock) {
+                    alert("Jumlah melebihi stok tersedia.");
+                    return;
+                }
+                inCart.quantity++;
             } else {
-                cart.push({ id, quantity });
+                cart.push({ id, quantity: 1 });
             }
 
             renderCart();
@@ -196,8 +242,10 @@ function updateMethod() {
 
 $("#method").addEventListener("change", updateMethod);
 
-// Membuat pesanan
-$("#orderForm").addEventListener("submit", event => {
+
+
+// Membuat pesanan dan menyimpan ke MySQL
+$("#orderForm").addEventListener("submit", async event => {
     event.preventDefault();
 
     if (cart.length === 0) {
@@ -213,68 +261,98 @@ $("#orderForm").addEventListener("submit", event => {
         return;
     }
 
-    if (method === "pickup" && new Date(pickupTime) <= new Date()) {
+    if (
+        method === "pickup" &&
+        new Date(pickupTime) <= new Date()
+    ) {
         alert("Waktu pengambilan harus di masa mendatang.");
         return;
     }
 
-    // Periksa ulang stok sebelum memproses pesanan.
+    // Periksa stok terbaru sebelum membuat pesanan.
     for (const item of cart) {
         const product = products.find(p => p.id === item.id);
 
         if (!product || item.quantity > product.stock) {
             alert("Stok berubah. Periksa kembali keranjang.");
+
+            await loadProducts();
             renderProducts();
             renderCart();
             return;
         }
     }
 
-    const detail = cart.map(item => {
-        const product = products.find(p => p.id === item.id);
-        return {
-            productId: product.id,
-            name: product.name,
-            price: product.price,
+    // Siapkan data pesanan untuk dikirim ke PHP.
+    const orderData = {
+        nama: $("#customerName").value.trim(),
+        no_hp: $("#phone").value.trim(),
+        metode: method,
+        alamat: method === "delivery"
+            ? $("#address").value.trim()
+            : "",
+        waktu_ambil: method === "pickup"
+            ? pickupTime.replace("T", " ") + ":00"
+            : null,
+        catatan: $("#notes").value.trim(),
+        items: cart.map(item => ({
+            productId: item.id,
             quantity: item.quantity
-        };
-    });
-
-    const order = {
-        id: nextOrderId++,
-        name: $("#customerName").value.trim(),
-        phone: $("#phone").value.trim(),
-        method,
-        address: method === "delivery" ? $("#address").value.trim() : "",
-        pickupTime: method === "pickup" ? pickupTime : "",
-        notes: $("#notes").value.trim(),
-        items: detail,
-        total: calculateTotal(),
-        status: "Pesanan Masuk",
-        createdAt: new Date().toISOString()
+        }))
     };
 
-    // Kurangi stok untuk simulasi.
-    cart.forEach(item => {
-        products.find(p => p.id === item.id).stock -= item.quantity;
-    });
+    if (!orderData.nama || !orderData.no_hp) {
+        alert("Nama dan nomor HP wajib diisi.");
+        return;
+    }
 
-    orders.push(order);
-    saveAll();
+    if (method === "delivery" && !orderData.alamat) {
+        alert("Alamat pengantaran wajib diisi.");
+        return;
+    }
 
-    cart = [];
-    renderProducts();
-    renderCart();
-    renderAdmin();
-    updateTestimonialOptions();
+    try {
+        const response = await fetch(
+            "/github/BelajarGithubProjectRisol4/buat_pesanan.php",
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                credentials: "same-origin",
+                body: JSON.stringify(orderData)
+            }
+        );
 
-    $("#orderForm").reset();
-    updateMethod();
+        const hasil = await response.json();
 
-    alert(
-        "Pesanan #" + order.id + " berhasil dibuat!\n" +
-        "Total: " + rupiah(order.total)
-    );
+        if (!response.ok || !hasil.status) {
+            throw new Error(
+                hasil.pesan || "Pesanan gagal disimpan."
+            );
+        }
+
+        alert(
+            "Pesanan #" + hasil.id_pesanan +
+            " berhasil dibuat!\nTotal: " + rupiah(hasil.total)
+        );
+
+        // Kosongkan keranjang setelah pesanan berhasil disimpan.
+        cart = [];
+
+        // Ambil stok terbaru dari database.
+        await loadProducts();
+
+        renderProducts();
+        renderCart();
+
+        $("#orderForm").reset();
+        updateMethod();
+
+    } catch (error) {
+        console.error("Checkout gagal:", error);
+        alert(error.message || "Tidak dapat terhubung ke server.");
+    }
 });
 
 // Login demo admin
@@ -296,38 +374,92 @@ $("#loginForm").addEventListener("submit", event => {
     }
 });
 
-$("#logoutButton").addEventListener("click", () => {
-    $("#adminDashboard").hidden = true;
-    $("#adminLogin").hidden = false;
-    $("#loginForm").reset();
+$("#logoutButton").addEventListener("click", async () => {
+    try {
+        const response = await fetch(
+            "/github/BelajarGithubProjectRisol4/logout.php",
+            {
+                method: "POST",
+                credentials: "same-origin"
+            }
+        );
+
+        const hasil = await response.json();
+
+        if (!response.ok) {
+            throw new Error(hasil.pesan || "Logout gagal.");
+        }
+
+        $("#adminDashboard").hidden = true;
+        $("#adminLogin").hidden = false;
+        $("#adminPassword").value = "";
+
+        alert(hasil.pesan);
+
+    } catch (error) {
+        alert(error.message || "Tidak dapat terhubung ke server.");
+    }
 });
 
 // Pengelolaan produk dan stok
-$("#productForm").addEventListener("submit", event => {
+
+$("#productForm").addEventListener("submit", async event => {
     event.preventDefault();
 
     const name = $("#newProductName").value.trim();
     const price = Number($("#newProductPrice").value);
     const stock = Number($("#newProductStock").value);
 
-    if (!name || price <= 0 || !Number.isInteger(stock) || stock < 0) {
+    // Validasi awal di frontend
+    if (!name || name.length > 100 || !Number.isFinite(price) ||
+        price <= 0 || !Number.isInteger(stock) || stock < 0) {
         alert("Periksa nama, harga, dan stok produk.");
         return;
     }
 
-    products.push({
-        id: nextProductId++,
-        name,
-        price,
-        stock,
-        description: "Risol lezat pilihan.",
-        icon: "🥟"
-    });
+    try {
+        // Mengirim data ke backend PHP
+        const response = await fetch(
+            "/github/BelajarGithubProjectRisol4/tambah_produk.php",
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    nama_produk: name,
+                    harga: price,
+                    stok: stock
+                })
+            }
+        );
 
-    saveAll();
-    $("#productForm").reset();
-    renderProducts();
-    renderAdmin();
+        const hasil = await response.json();
+
+        if (!response.ok) {
+            throw new Error(hasil.pesan || "Produk gagal ditambahkan.");
+        }
+
+        // Memperbarui tampilan setelah database berhasil menyimpan
+        products.push({
+            id: Number(hasil.id_produk),
+            name,
+            price,
+            stock,
+            description: "Risol lezat pilihan.",
+            icon: "🥟"
+        });
+
+        saveAll();
+        $("#productForm").reset();
+        renderProducts();
+        renderAdmin();
+
+        alert(hasil.pesan);
+
+    } catch (error) {
+        alert(error.message || "Tidak dapat terhubung ke server.");
+    }
 });
 
 function editStock(id) {
@@ -353,6 +485,7 @@ function editStock(id) {
     renderProducts();
     renderAdmin();
 }
+
 
 function deleteProduct(id) {
     const product = products.find(p => p.id === id);
@@ -569,13 +702,29 @@ function escapeHTML(value) {
     })[char]);
 }
 
-// Jalankan saat halaman pertama kali dibuka.
-updateMethod();
-renderProducts();
-renderCart();
-renderAdmin();
-renderTestimonials();
-updateTestimonialOptions();
+
+ // Jalankan saat halaman pertama kali dibuka.
+async function initializeApp() {
+    updateMethod();
+
+    try {
+        await loadProducts();
+
+        renderProducts();
+        renderCart();
+        renderAdmin();
+        renderTestimonials();
+        updateTestimonialOptions();
+
+        console.log("Produk berhasil dimuat dari database.");
+
+    } catch (error) {
+        console.error("Inisialisasi aplikasi gagal:", error);
+    }
+}
+
+initializeApp();
+
 
 function pesanProduk(namaProduk, harga, idStok) {
   const elemenStok = document.getElementById(idStok);
@@ -615,3 +764,61 @@ function pesanProduk(namaProduk, harga, idStok) {
 
   alert("Simulasi pemesanan " + namaProduk + " berhasil!");
 }
+// Mencari riwayat pesanan pelanggan dari database
+$("#historyForm").addEventListener("submit", async event => {
+    event.preventDefault();
+
+    const nama = $("#historyName").value.trim();
+    const noHp = $("#historyPhone").value.trim();
+    const hasilRiwayat = $("#historyResult");
+
+    hasilRiwayat.innerHTML = "<p>Sedang mencari pesanan...</p>";
+
+    try {
+        const url =
+            "/github/BelajarGithubProjectRisol4/riwayat_pesanan.php" +
+            "?nama=" + encodeURIComponent(nama) +
+            "&no_hp=" + encodeURIComponent(noHp);
+
+        const response = await fetch(url);
+        const hasil = await response.json();
+
+        if (!response.ok || !hasil.status) {
+            throw new Error(hasil.pesan || "Gagal mengambil riwayat.");
+        }
+
+        if (hasil.data.length === 0) {
+            hasilRiwayat.innerHTML =
+                "<p>Belum ada pesanan dengan data tersebut.</p>";
+            return;
+        }
+
+        hasilRiwayat.innerHTML = hasil.data.map(order => {
+            const daftarProduk = order.items.map(item => `
+                <li>
+                    ${escapeHTML(item.nama_produk)}
+                    (${item.jumlah} pcs) -
+                    ${rupiah(item.subtotal)}
+                </li>
+            `).join("");
+
+            return `
+                <div class="panel" style="margin-top:15px;">
+                    <h3>Pesanan #${order.id_pesanan}</h3>
+                    <p>Tanggal: ${escapeHTML(order.created_at)}</p>
+                    <p>Metode: ${order.metode === "antar"
+                        ? "Diantar" : "Ambil sendiri"}</p>
+                    <p>Status: <strong>${escapeHTML(order.status)}</strong></p>
+                    <p>Produk:</p>
+                    <ul>${daftarProduk}</ul>
+                    <p>Total: <strong>${rupiah(order.total)}</strong></p>
+                </div>
+            `;
+        }).join("");
+
+    } catch (error) {
+        console.error("Riwayat pesanan:", error);
+        hasilRiwayat.innerHTML =
+            `<p>${escapeHTML(error.message)}</p>`;
+    }
+});
