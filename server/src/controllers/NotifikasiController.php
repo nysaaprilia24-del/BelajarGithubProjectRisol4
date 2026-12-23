@@ -19,6 +19,7 @@ class NotifikasiController
                         n.created_at
                     FROM notifikasi n
                     WHERE n.penerima = 'admin'
+                        AND n.dibaca = 0
                     ORDER BY n.id_notifikasi DESC";
 
             $stmt = $conn->query($sql);
@@ -67,6 +68,7 @@ class NotifikasiController
                     FROM notifikasi
                     WHERE penerima = 'pelanggan'
                     AND token_tracking = ?
+                    AND dibaca = 0
                     ORDER BY id_notifikasi DESC";
 
             $stmt = $conn->prepare($sql);
