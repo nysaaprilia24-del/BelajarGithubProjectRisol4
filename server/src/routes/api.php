@@ -1,4 +1,3 @@
-
 <?php
 
 if (session_status() === PHP_SESSION_NONE) {
@@ -69,41 +68,33 @@ if ($route === 'produk') {
         exit;
     }
 
-    if ($method === 'POST') {
+    if (in_array($method, ['POST', 'PUT', 'DELETE'])) {
 
         if (!AuthMiddleware::check()) {
             exit;
         }
 
-        // UPDATE PRODUK MENGGUNAKAN POST METHOD OVERRIDE
-        if (($_POST['_method'] ?? '') === 'PUT' && $id !== null) {
+        if ($method === 'POST') {
+            // UPDATE PRODUK MENGGUNAKAN POST METHOD OVERRIDE
+            if (($_POST['_method'] ?? '') === 'PUT' && $id !== null) {
+                $produkController->update($id);
+                exit;
+            }
+
+            // TAMBAH PRODUK
+            $produkController->store();
+            exit;
+        }
+
+        if ($method === 'PUT' && $id !== null) {
             $produkController->update($id);
             exit;
         }
 
-        // TAMBAH PRODUK
-        $produkController->store();
-        exit;
-    }
-
-    if ($method === 'PUT' && $id !== null) {
-
-        if (!AuthMiddleware::check()) {
+        if ($method === 'DELETE' && $id !== null) {
+            $produkController->destroy($id);
             exit;
         }
-
-        $produkController->update($id);
-        exit;
-    }
-
-    if ($method === 'DELETE' && $id !== null) {
-
-        if (!AuthMiddleware::check()) {
-            exit;
-        }
-
-        $produkController->destroy($id);
-        exit;
     }
 }
 
@@ -161,6 +152,24 @@ if ($route === 'notifikasi-admin' && $method === 'GET') {
 // Notifikasi pelanggan
 if ($route === 'notifikasi-pelanggan' && $method === 'GET') {
     $notifikasiController->indexPelanggan();
+    exit;
+}
+
+// Tandai notifikasi admin sudah dibaca
+if ($route === 'notifikasi-baca' && $method === 'PUT') {
+    if (!AuthMiddleware::check()) {
+        exit;
+    }
+    if ($id !== null) {
+        $notifikasiController->tandaiDibaca($id);
+        exit;
+    }
+}
+
+// Tandai notifikasi pelanggan sudah dibaca
+if ($route === 'notifikasi-pelanggan-baca' && $method === 'PUT') {
+    $token = $_GET['token'] ?? null;
+    $notifikasiController->tandaiDibaca(null, $token);
     exit;
 }
 
