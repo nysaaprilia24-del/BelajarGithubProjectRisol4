@@ -11,5 +11,5 @@ if (!$koneksi) {
     die("Koneksi database gagal: " . mysqli_connect_error());
 }
 
-echo "Koneksi database berhasil";
+mysqli_set_charset($koneksi, "utf8mb4");
 ?>
