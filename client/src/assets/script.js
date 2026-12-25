@@ -23,7 +23,6 @@ const STORAGE = {
 let products = [];
 let cart = loadData(STORAGE.cart, []);
 let orders = [];
-let testimonials = loadData(STORAGE.testimonials, []);
 
 let adminLoggedIn = false;
 let notificationTimer = null;
@@ -1339,22 +1338,30 @@ function mulaiPollingPelanggan() {
 // TESTIMONI (SEMENTARA LOCALSTORAGE)
 // =====================================================
 
-function renderTestimonials() {
+async function renderTestimonials() {
     const list = document.getElementById("testimonialList");
     const select = document.getElementById("testimonialOrder");
 
     if (list) {
-        if (!testimonials.length) {
-            list.innerHTML = '<p class="muted">Belum ada testimoni pelanggan.</p>';
-        } else {
-            list.innerHTML = testimonials.map(item => `
-                <article class="testimonial-card">
-                    <div class="testimonial-stars">★★★★★</div>
-                    <p>"${escapeHTML(item.text)}"</p>
-                    <strong>${escapeHTML(item.customerName)}</strong>
-                    <small>${new Date(item.createdAt).toLocaleDateString("id-ID")}</small>
-                </article>
-            `).join("");
+        try {
+            const result = await apiRequest("testimoni");
+            const data = ambilData(result);
+
+            if (!data.length) {
+                list.innerHTML = '<p class="muted">Belum ada testimoni pelanggan.</p>';
+            } else {
+                list.innerHTML = data.map(item => `
+                    <article class="testimonial-card">
+                        <div class="testimonial-stars">${"★".repeat(Number(item.rating) || 5)}</div>
+                        <p>"${escapeHTML(item.komentar)}"</p>
+                        <strong>${escapeHTML(item.nama_pelanggan || "Pelanggan")}</strong>
+                        <small>${new Date(item.created_at).toLocaleDateString("id-ID")}</small>
+                    </article>
+                `).join("");
+            }
+        } catch (error) {
+            console.error("Gagal memuat testimoni:", error);
+            list.innerHTML = '<p class="muted">Gagal memuat testimoni.</p>';
         }
     }
 
@@ -1396,8 +1403,10 @@ function renderAdminTestimonials() {
 
 document.getElementById("testimonialForm")?.addEventListener(
     "submit",
-    event => {
+    async event => {
         event.preventDefault();
+
+        const form = event.currentTarget;
 
         const orderId = Number(document.getElementById("testimonialOrder")?.value);
         const text = document.getElementById("testimonialText")?.value.trim() || "";
@@ -1416,23 +1425,73 @@ document.getElementById("testimonialForm")?.addEventListener(
             return;
         }
 
-        testimonials.unshift({
-            id: Date.now(),
-            orderId: orderId,
-            customerName: order.customerName,
-            text: text,
-            createdAt: new Date().toISOString()
-        });
+        try {
+            await apiRequest("testimoni", "POST", {
+                id_pesanan: orderId,
+                rating: 5,
+                komentar: text
+            });
 
-        saveLocalData();
-        event.currentTarget.reset();
+            form.reset();
 
-        renderTestimonials();
-        renderAdmin();
+            await renderTestimonials();
+            renderAdmin();
 
-        alert("Terima kasih! Testimoni berhasil dikirim.");
+            alert("Terima kasih! Testimoni berhasil dikirim.");
+
+        } catch (error) {
+            alert("Gagal mengirim testimoni:\n" + error.message);
+        }
     }
 );
+
+document.getElementById("historyForm")?.addEventListener("submit", async event => {
+    event.preventDefault();
+
+    const nama = document.getElementById("historyName")?.value.trim() || "";
+    const noHp = document.getElementById("historyPhone")?.value.trim() || "";
+    const hasilRiwayat = document.getElementById("historyResult");
+
+    if (!hasilRiwayat) return;
+    hasilRiwayat.innerHTML = "<p>Sedang mencari pesanan...</p>";
+
+    try {
+        const url = `${API_BASE}?route=riwayat-pesanan&nama=${encodeURIComponent(nama)}&no_hp=${encodeURIComponent(noHp)}`;
+        const response = await fetch(url, { credentials: "include" });
+        const hasil = await response.json();
+
+        if (!response.ok || !hasil.status) {
+            throw new Error(hasil.message || "Gagal mengambil riwayat.");
+        }
+
+        if (!hasil.data.length) {
+            hasilRiwayat.innerHTML = "<p>Belum ada pesanan dengan data tersebut.</p>";
+            return;
+        }
+
+        hasilRiwayat.innerHTML = hasil.data.map(order => {
+            const daftarProduk = (order.items || []).map(item => `
+                <li>${escapeHTML(item.nama_produk)} (${item.jumlah} pcs) - ${rupiah(item.subtotal)}</li>
+            `).join("");
+
+            return `
+                <div class="panel" style="margin-top:15px;">
+                    <h3>Pesanan #${order.id_pesanan}</h3>
+                    <p>Tanggal: ${escapeHTML(order.created_at)}</p>
+                    <p>Metode: ${order.metode_pesanan === "antar" ? "Diantar" : "Ambil sendiri"}</p>
+                    <p>Status: <strong>${escapeHTML(order.status)}</strong></p>
+                    <p>Produk:</p>
+                    <ul>${daftarProduk}</ul>
+                    <p>Total: <strong>${rupiah(order.total_harga)}</strong></p>
+                </div>
+            `;
+        }).join("");
+
+    } catch (error) {
+        console.error("Riwayat pesanan:", error);
+        hasilRiwayat.innerHTML = `<p>${escapeHTML(error.message)}</p>`;
+    }
+});
 
 // =====================================================
 // INISIALISASI WEBSITE

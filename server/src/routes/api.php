@@ -20,11 +20,13 @@ require_once __DIR__ . '/../controllers/AuthController.php';
 require_once __DIR__ . '/../controllers/PesananController.php';
 require_once __DIR__ . '/../middlewares/AuthMiddleware.php';
 require_once __DIR__ . '/../controllers/NotifikasiController.php';
+require_once __DIR__ . '/../controllers/TestimoniController.php';
 
 $produkController = new ProdukController();
 $authController = new AuthController();
 $pesananController = new PesananController();
 $notifikasiController = new NotifikasiController();
+$testimoniController = new TestimoniController();
 
 $method = $_SERVER['REQUEST_METHOD'];
 $route = $_GET['route'] ?? '';
@@ -173,6 +175,38 @@ if ($route === 'notifikasi-pelanggan-baca' && $method === 'PUT') {
     exit;
 }
 
+// ===============================
+// ROUTE TESTIMONI
+// ===============================
+if ($route === 'testimoni' && $method === 'GET') {
+    $testimoniController->index();
+    exit;
+}
+
+if ($route === 'testimoni' && $method === 'POST') {
+    $testimoniController->store();
+    exit;
+}
+
+// ===============================
+// ROUTE RIWAYAT PESANAN PELANGGAN
+// ===============================
+if ($route === 'riwayat-pesanan' && $method === 'GET') {
+    $nama = trim($_GET['nama'] ?? '');
+    $noHp = trim($_GET['no_hp'] ?? '');
+
+    if ($nama === '' || $noHp === '') {
+        http_response_code(400);
+        echo json_encode([
+            "status" => false,
+            "message" => "Nama dan nomor HP wajib diisi"
+        ]);
+        exit;
+    }
+
+    $pesananController->riwayat($nama, $noHp);
+    exit;
+}
 
 // ===============================
 // ENDPOINT TIDAK DITEMUKAN

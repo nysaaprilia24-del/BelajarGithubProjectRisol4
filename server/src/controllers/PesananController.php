@@ -446,4 +446,61 @@ public function updateStatus($id)
         ]);
     }
 }
+public function riwayat($nama, $noHp)
+{
+    global $conn;
+
+    try {
+        $sql = "SELECT
+                    p.id_pesanan,
+                    p.metode_pesanan,
+                    p.alamat,
+                    p.waktu_ambil,
+                    p.catatan,
+                    p.total_harga,
+                    p.status,
+                    p.created_at,
+                    pl.nama,
+                    pl.no_hp
+                FROM pesanan p
+                JOIN pelanggan pl ON p.id_pelanggan = pl.id_pelanggan
+                WHERE pl.nama = ? AND pl.no_hp = ?
+                ORDER BY p.id_pesanan DESC";
+
+        $stmt = $conn->prepare($sql);
+        $stmt->execute([$nama, $noHp]);
+        $pesanan = $stmt->fetchAll();
+
+        foreach ($pesanan as &$item) {
+            $detail = $conn->prepare(
+                "SELECT
+                    d.id_detail,
+                    d.id_produk,
+                    pr.nama_produk,
+                    d.jumlah,
+                    d.harga_satuan,
+                    d.subtotal
+                 FROM detail_pesanan d
+                 JOIN produk pr ON d.id_produk = pr.id_produk
+                 WHERE d.id_pesanan = ?"
+            );
+            $detail->execute([$item['id_pesanan']]);
+            $item['items'] = $detail->fetchAll();
+        }
+        unset($item);
+
+        echo json_encode([
+            "status" => true,
+            "message" => "Riwayat pesanan berhasil diambil",
+            "data" => $pesanan
+        ]);
+
+    } catch (PDOException $e) {
+        http_response_code(500);
+        echo json_encode([
+            "status" => false,
+            "message" => "Gagal mengambil riwayat pesanan"
+        ]);
+    }
+}
 }
